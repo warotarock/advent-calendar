@@ -47,14 +47,22 @@ class Bezier2DCurveInterPolationSolver {
   normalScale: number = 0.333
   normal1: Vec2 = [0.0, 0.0] // [x, y]
   normal2: Vec2 = [0.0, 0.0] // [x, y]
+  vecDiff: Vec2 = [0.0, 0.0] // [x, y]
 
   initialize(fromPoint: Vec2, fromPointNormal: Vec2, toPoint: Vec2, toPointNormal: Vec2) {
     this.vec1 = fromPoint
     this.vec4 = toPoint
-    const segmentDistance = vec2.distance(this.vec1, this.vec4)
-    vec2.scale(this.normal1, fromPointNormal, segmentDistance * this.normalScale)
+    // セグメントの差（セグメントのスケールに相当）
+    vec2.subtract(this.vecDiff, this.vec4, this.vec1)
+    this.vecDiff[0] = Math.abs(this.vecDiff[0])
+    this.vecDiff[1] = Math.abs(this.vecDiff[1])
+    // from側の制御点を計算
+    vec2.scale(this.normal1, fromPointNormal, this.normalScale)
+    vec2.multiply(this.normal1, this.normal1, this.vecDiff)
     vec2.add(this.vec2, this.vec1, this.normal1)
-    vec2.scale(this.normal2, toPointNormal, -segmentDistance * this.normalScale)
+    // to側の制御点を計算
+    vec2.scale(this.normal2, toPointNormal, -this.normalScale)
+    vec2.multiply(this.normal2, this.normal2, this.vecDiff)
     vec2.add(this.vec3, this.vec4, this.normal2)
   }
 
@@ -451,7 +459,7 @@ function updateSubGridPoints(gridRows: GridPoint[][], subGridRows: GridPoint[][]
         gridPoint.colorLocation[0] = gridPoint.curvePosition[curvePositionIndex]
         gridPoint.colorLocation[1] = gridPoint.color[colorIndex]
         if (colorIndex != 3) {
-          // gridPoint.colorLocation[1] *= gridPoint.color[3] // 乗算済みアルファに変換
+          gridPoint.colorLocation[1] *= gridPoint.color[3] // 乗算済みアルファに変換
         }
       }
     }
@@ -535,7 +543,7 @@ function updateSubGridPoints(gridRows: GridPoint[][], subGridRows: GridPoint[][]
         else {
           const subGridPoint = gridPoint.subGridRows[0][0]
           if (subGridPoint) {
-            subGridPoint.color[colorIndex] = gridPoint.color[colorIndex]
+            subGridPoint.color[colorIndex] = gridPoint.colorLocation[1]
           }
         }
       }

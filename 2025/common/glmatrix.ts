@@ -51,6 +51,11 @@ export const vec2 = {
     }
     return out;
   },
+  multiply: (out: Vec2, a: Vec2, b: Vec2): Vec2 => {
+    out[0] = a[0] * b[0];
+    out[1] = a[1] * b[1];
+    return out;
+  },
   lerp: (out: Vec2, a: Vec2, b: Vec2, t: number): Vec2 => {
     const ax = a[0];
     const ay = a[1];
