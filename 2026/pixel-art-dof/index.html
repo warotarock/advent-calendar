@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>Pixel Art Flower - Focal Depth LOD</title>
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      background: #1a1e24;
+      font-family: monospace;
+      color: #eee;
+    }
+    canvas {
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
+    canvas.dragging {
+      cursor: grabbing;
+    }
+    #scene-bar {
+      position: absolute;
+      top: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 10px;
+      background: rgba(10, 15, 20, 0.85);
+      border: 1px solid #444;
+      padding: 6px 8px;
+      border-radius: 8px;
+      user-select: none;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    }
+    .scene-btn {
+      background: #252b35;
+      color: #ccc;
+      border: 1px solid #4a5568;
+      padding: 8px 16px;
+      border-radius: 5px;
+      font-family: monospace;
+      font-size: 13px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .scene-btn:hover {
+      background: #323a48;
+      color: #fff;
+    }
+    .scene-btn.active {
+      background: #ffb74d;
+      color: #15191f;
+      border-color: #ffa726;
+    }
+    #ui {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      background: rgba(10, 15, 20, 0.85);
+      border: 1px solid #444;
+      padding: 12px 15px;
+      border-radius: 6px;
+      font-size: 13px;
+      width: 340px;
+      user-select: none;
+      z-index: 10;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      transition: width 0.15s ease, padding 0.15s ease;
+    }
+    #ui.collapsed {
+      width: auto;
+      padding: 8px 12px;
+    }
+    #ui.collapsed #ui-content {
+      display: none;
+    }
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    #ui:not(.collapsed) .panel-header {
+      margin-bottom: 10px;
+    }
+    .panel-title {
+      font-weight: bold;
+      color: #ffb74d;
+      font-size: 13px;
+      white-space: nowrap;
+      margin-right: 12px;
+    }
+    .collapse-btn {
+      background: #252b35;
+      color: #ffd54f;
+      border: 1px solid #556;
+      border-radius: 4px;
+      width: 22px;
+      height: 22px;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-family: monospace;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+      line-height: 1;
+      padding: 0;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .collapse-btn:hover {
+      background: #3c4859;
+      color: #fff;
+      border-color: #778;
+    }
+    .row {
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    input[type=range] {
+      width: 130px;
+    }
+    .controls-info {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid #3a424e;
+      font-size: 12px;
+      color: #b0bec5;
+      line-height: 1.6;
+    }
+    .controls-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 4px;
+    }
+    .reset-btn {
+      background: #2c3542;
+      color: #ddd;
+      border: 1px solid #556;
+      border-radius: 4px;
+      padding: 2px 8px;
+      font-family: monospace;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .reset-btn:hover {
+      background: #3c4859;
+      color: #fff;
+    }
+    .toggle-btn {
+      background: #2c3542;
+      color: #ddd;
+      border: 1px solid #556;
+      border-radius: 4px;
+      padding: 4px 10px;
+      font-family: monospace;
+      font-size: 12px;
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s, border-color 0.15s;
+    }
+    .toggle-btn:hover {
+      background: #3c4859;
+      color: #fff;
+    }
+    .toggle-btn.active {
+      background: #4fc3f7;
+      color: #101820;
+      border-color: #29b6f6;
+      font-weight: bold;
+    }
+    kbd {
+      background: #2b323c;
+      border: 1px solid #556;
+      border-radius: 3px;
+      padding: 1px 5px;
+      font-size: 11px;
+      color: #ffd54f;
+    }
+    #touch-stick {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 112px;
+      height: 112px;
+      margin-left: -56px;
+      margin-top: -56px;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 213, 79, 0.55);
+      background: rgba(14, 22, 30, 0.28);
+      pointer-events: none;
+      display: none;
+      z-index: 15;
+      box-sizing: border-box;
+    }
+    #touch-stick.visible {
+      display: block;
+    }
+    #touch-stick.look-mode {
+      border-color: rgba(79, 195, 247, 0.7);
+    }
+    #touch-stick-knob {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 40px;
+      height: 40px;
+      margin-left: -20px;
+      margin-top: -20px;
+      border-radius: 50%;
+      background: rgba(255, 183, 77, 0.72);
+      border: 2px solid rgba(255, 245, 210, 0.85);
+      box-sizing: border-box;
+    }
+    #touch-stick.look-mode #touch-stick-knob {
+      background: rgba(79, 195, 247, 0.75);
+      border-color: rgba(220, 248, 255, 0.9);
+    }
+  </style>
+</head>
+<body>
+
+<canvas id="glcanvas"></canvas>
+<div id="touch-stick"><div id="touch-stick-knob"></div></div>
+
+<div id="scene-bar">
+  <button id="btnSceneNature" class="scene-btn active" type="button">1. 自然の風景シーン</button>
+  <button id="btnSceneSimple" class="scene-btn" type="button">2. 実験用シンプルシーン</button>
+</div>
+
+<div id="ui" class="collapsed">
+  <div class="panel-header">
+    <span class="panel-title">■ Pixel Art Focus LOD</span>
+    <button id="btnTogglePanel" class="collapse-btn" type="button" title="パネルを展開する">＋</button>
+  </div>
+  <div id="ui-content">
+    <div class="row">
+      <label>手前 最大ボケ距離 (NearBlur):</label>
+      <input id="nearMaxBlur" type="range" min="0.1" max="40" step="0.05" value="0.1">
+      <span id="val_nearMaxBlur">0.10</span>
+    </div>
+    <div class="row">
+      <label>手前 合焦距離 (NearFocus):</label>
+      <input id="nearFocus" type="range" min="1.0" max="50" step="0.05" value="3.75">
+      <span id="val_nearFocus">3.75</span>
+    </div>
+    <div class="row">
+      <label>奥 合焦距離 (FarFocus):</label>
+      <input id="farFocus" type="range" min="1.0" max="80" step="0.05" value="8.5">
+      <span id="val_farFocus">8.50</span>
+    </div>
+    <div class="row">
+      <label>奥 最大ボケ距離 (FarBlur):</label>
+      <input id="farMaxBlur" type="range" min="2.0" max="120" step="1.0" value="70.0">
+      <span id="val_farMaxBlur">70.00</span>
+    </div>
+    <div class="row">
+      <label>最大LOD (MaxLod):</label>
+      <input id="maxLod" type="range" min="0" max="5" step="1" value="4">
+      <span id="val_maxLod">4</span>
+    </div>
+
+    <div class="controls-info">
+      <div class="controls-header">
+        <strong style="color: #81d4fa;">■ カメラ操作</strong>
+        <button id="btnResetCamera" class="reset-btn" type="button">視点リセット</button>
+      </div>
+      <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> : 前後左右に移動</div>
+      <div><kbd>ホイール</kbd> : 前後移動（慣性加速・減速）</div>
+      <div><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>ドラッグ</kbd> : カメラの向き</div>
+      <div><kbd>1本指タッチ</kbd> : 上下で前後移動 / 左右で回転</div>
+      <div><kbd>2本指タッチ</kbd> : カメラの回転のみ</div>
+      <div style="margin-top: 8px; display: flex; justify-content: flex-end; gap: 6px;">
+        <button id="btnToggleMosaic" class="toggle-btn" type="button">方式: ミップマップ</button>
+        <button id="btnToggleBilinear" class="toggle-btn active" type="button">補間: 近くのみ</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="./dist/main.js"></script>
+</body>
+</html>

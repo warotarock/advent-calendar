@@ -1,0 +1,15 @@
+{
+  "name": "pixel-art-dof",
+  "version": "1.0.0",
+  "description": "Pixel Art Flower - Focal Depth LOD (WebGL2 + TypeScript)",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "start": "tsc && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
