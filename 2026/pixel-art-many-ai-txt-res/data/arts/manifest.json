@@ -1,0 +1,14 @@
+{
+  "files": [
+    "grass.json",
+    "flowers.json",
+    "bushes.json",
+    "trees_broadleaf.json",
+    "trees_conifer.json",
+    "village_buildings.json",
+    "village_props.json",
+    "rocks.json",
+    "animals.json",
+    "sky.json"
+  ]
+}

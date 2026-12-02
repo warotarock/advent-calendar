@@ -1,0 +1,662 @@
+{
+  "arts": [
+    {
+      "id": "grass_short_a",
+      "name": "短い草原の草 A",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.62,
+      "palette": {
+        ".": null,
+        "d": "#2f6b2f",
+        "m": "#549c42",
+        "l": "#87c959"
+      },
+      "pixels": [
+        ".......l........",
+        "..l....m....l...",
+        "..m...dm...lm...",
+        ".dm..dmm...m..l.",
+        ".mm.dmm..dmm.dm.",
+        "dmm.dmm.dmm..mm.",
+        "dmdmmmdmmmmdmmm.",
+        "ddddddddddddddd."
+      ]
+    },
+    {
+      "id": "grass_short_b",
+      "name": "短い草原の草 B（風なびき）",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.6,
+      "palette": {
+        ".": null,
+        "d": "#28612c",
+        "m": "#4c943e",
+        "l": "#7ec255"
+      },
+      "pixels": [
+        "....l.....l.....",
+        "....m....lm...l.",
+        ".l..dm...m...lm.",
+        ".m..dmm..dm..m..",
+        ".dm.dmm.dmm.dm..",
+        ".mmdmmmdmmmdmm..",
+        "dmmddmmddmmddmd.",
+        ".ddddddddddddd.."
+      ]
+    },
+    {
+      "id": "grass_short_sun",
+      "name": "陽だまりの若草",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.58,
+      "palette": {
+        ".": null,
+        "d": "#3c7d32",
+        "m": "#6cb346",
+        "l": "#a7d962"
+      },
+      "pixels": [
+        ".........l......",
+        "...l....lm......",
+        "..lm....m...l...",
+        "..m..l.dm..lm...",
+        ".dm.lm.mm..m....",
+        ".mmdmmdmmdmm..l.",
+        "dmmmdmmmdmmdmmm.",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "clover_patch_a",
+      "name": "クローバー A",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.58,
+      "palette": {
+        ".": null,
+        "d": "#2b6330",
+        "m": "#4d9444",
+        "l": "#7ec25d",
+        "w": "#f5f2d0"
+      },
+      "pixels": [
+        "....w......w....",
+        "...lml....lml...",
+        ".l.dmd.ll.dmd.l.",
+        "lmldmdlmmdmdmlml",
+        "dmmdmmdmmdmmdmmd",
+        ".dmmddmmdmmddmd.",
+        "..ddddmmdddddd..",
+        "...dddddddddd..."
+      ]
+    },
+    {
+      "id": "clover_patch_b",
+      "name": "クローバー B（若葉）",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.55,
+      "palette": {
+        ".": null,
+        "d": "#2d6930",
+        "m": "#559e48",
+        "l": "#8cd164",
+        "w": "#fff8d6"
+      },
+      "pixels": [
+        "........w.......",
+        "..ll...lml..ll..",
+        ".lmml..dmd.lmml.",
+        ".dmmd.lmmd.dmmd.",
+        "lmmdmmdmmdmmddml",
+        "dmmdmmdmmdmmddmd",
+        ".ddddmddddmdddd.",
+        "..dddddddddddd.."
+      ]
+    },
+    {
+      "id": "grass_tall_a",
+      "name": "穂のある背の高い草 A",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.05,
+      "palette": {
+        ".": null,
+        "d": "#2b602d",
+        "m": "#498f3d",
+        "l": "#7cc254",
+        "y": "#e6d67a"
+      },
+      "pixels": [
+        ".......y........",
+        "......yy...y....",
+        "..y...yy..yy....",
+        ".yy...lm..yy....",
+        ".yy...dm..lm....",
+        "..lm..dm..dm..l.",
+        "..dm..dm..dm..m.",
+        "..dm.ldm..dm.dm.",
+        ".ldm.dmm.ldm.dm.",
+        ".dmm.dmm.dmm.mm.",
+        ".dmm.dmm.dmm.mm.",
+        "dmmm.dmm.dmm.mm.",
+        "dmmmdmmmdmmmdmm.",
+        "dmmmdmmmdmmmdmm.",
+        "ddddmmddmmddmdd.",
+        ".ddddddddddddd.."
+      ]
+    },
+    {
+      "id": "grass_tall_b",
+      "name": "穂のある背の高い草 B（傾き）",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#2e632d",
+        "m": "#529640",
+        "l": "#89c95d",
+        "y": "#edd97e"
+      },
+      "pixels": [
+        "....y...........",
+        "...yy....y......",
+        "...yy...yy......",
+        "...lm...yy...y..",
+        "...dm...lm..yy..",
+        "..ldm...dm..lm..",
+        "..dmm..ldm..dm..",
+        ".ldmm..dmm.ldm..",
+        ".dmmm..dmm.dmm..",
+        ".dmmm.dmmm.dmm..",
+        "dmmmm.dmmm.dmm..",
+        "dmmmd.dmmmdmmm..",
+        "dmmmdmmmdmmmdm..",
+        "dmmmdmmmdmmmdm..",
+        "ddddmmddmmddmd..",
+        "..ddddddddddd..."
+      ]
+    },
+    {
+      "id": "fern_a",
+      "name": "山地のシダ A",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "d": "#24592c",
+        "m": "#428a3f",
+        "l": "#76ba59"
+      },
+      "pixels": [
+        ".......ll.......",
+        "......lmml......",
+        ".....lmddml.....",
+        "...ll.mddm.ll...",
+        "..lmmlmddmlmml..",
+        "..mddmmddmmddm..",
+        ".ll.mddddddm.ll.",
+        "lmml.mddddm.lmml",
+        "mddmm.mddm.mmddm",
+        ".mdddmmddmmdddm.",
+        "..mddddddddddm..",
+        "..lmmddddddmml..",
+        "...mddddddddm...",
+        "....mddddddm....",
+        ".....dddddd.....",
+        "......dddd......"
+      ]
+    },
+    {
+      "id": "fern_b",
+      "name": "山地のシダ B（広がり）",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 0.88,
+      "palette": {
+        ".": null,
+        "d": "#1f5228",
+        "m": "#3b803a",
+        "l": "#6eb352"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "....ll....ll....",
+        "...lmml..lmml...",
+        "..lmddm..mddml..",
+        ".ll.mddmmddm.ll.",
+        "lmmlmddddddmlmml",
+        "mddmmddddddmmddm",
+        ".mddddddddddddm.",
+        "..mddddddddddm..",
+        ".lmmddddddddmml.",
+        "..mddddddddddm..",
+        "...mddddddddm...",
+        "....dddddddd....",
+        ".....dddddd.....",
+        "......dddd......"
+      ]
+    },
+    {
+      "id": "grass_short_c",
+      "name": "短い草原の草 C（右なびき）",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.6,
+      "palette": {
+        ".": null,
+        "d": "#2a632c",
+        "m": "#4f9640",
+        "l": "#82c756"
+      },
+      "pixels": [
+        "........l.......",
+        "...l....m....l..",
+        "...ml...md...m..",
+        ".l..m...mmd..md.",
+        ".md.mmd..mmd.mm.",
+        ".mm..mmd.mmd.mmd",
+        ".mmmdmmmmdmmmdmd",
+        ".ddddddddddddddd"
+      ]
+    },
+    {
+      "id": "grass_short_shade",
+      "name": "木陰の深い草 A",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.62,
+      "palette": {
+        ".": null,
+        "d": "#1d4726",
+        "m": "#2f6e36",
+        "l": "#50944a"
+      },
+      "pixels": [
+        "....l.....l.....",
+        "....m....lm...l.",
+        ".l..dm...m...lm.",
+        ".m..dmm..dm..m..",
+        ".dm.dmm.dmm.dm..",
+        ".mmdmmmdmmmdmm..",
+        "dmmddmmddmmddmd.",
+        ".ddddddddddddd.."
+      ]
+    },
+    {
+      "id": "grass_short_shade_b",
+      "name": "木陰の深い草 B",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.58,
+      "palette": {
+        ".": null,
+        "d": "#1a4224",
+        "m": "#2c6633",
+        "l": "#4c8c46"
+      },
+      "pixels": [
+        "......l.........",
+        "......ml....l...",
+        "...l...m....ml..",
+        "...ml..md.l..m..",
+        "....m..mm.ml.md.",
+        ".l..mmdmmdmmdmm.",
+        ".mmmdmmdmmmdmmmd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "grass_short_dry",
+      "name": "乾いた牧草の束 A",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.6,
+      "palette": {
+        ".": null,
+        "d": "#4f6e2c",
+        "m": "#8ca642",
+        "l": "#d1cf66"
+      },
+      "pixels": [
+        ".......l........",
+        "..l....m....l...",
+        "..m...dm...lm...",
+        ".dm..dmm...m..l.",
+        ".mm.dmm..dmm.dm.",
+        "dmm.dmm.dmm..mm.",
+        "dmdmmmdmmmmdmmm.",
+        "ddddddddddddddd."
+      ]
+    },
+    {
+      "id": "grass_short_dry_b",
+      "name": "乾いた牧草の束 B",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.58,
+      "palette": {
+        ".": null,
+        "d": "#546b2c",
+        "m": "#94a847",
+        "l": "#dbcf6e"
+      },
+      "pixels": [
+        ".....l.....l....",
+        ".l...ml....m....",
+        ".ml...m...md..l.",
+        "..m..md..mmd..m.",
+        "..md.mmd.mmd.md.",
+        "..mmdmmmdmmmdmm.",
+        ".dmddmmddmmddmmd",
+        "..ddddddddddddd."
+      ]
+    },
+    {
+      "id": "grass_tuft_low",
+      "name": "低い草むら",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.52,
+      "palette": {
+        ".": null,
+        "d": "#2d662e",
+        "m": "#539c41",
+        "l": "#8cd160"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "...l....l...l...",
+        "..lm...lm..lm...",
+        ".dmm..dmm.dmm.l.",
+        "dmmmdmmmdmmmdmm.",
+        "dmmmdmmmdmmmdmm.",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "clover_patch_c",
+      "name": "シロツメクサの群生",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.6,
+      "palette": {
+        ".": null,
+        "d": "#285e2e",
+        "m": "#4b9142",
+        "l": "#7ec45c",
+        "w": "#ffffff"
+      },
+      "pixels": [
+        "..w.....w....w..",
+        ".lwl...lwl..lwl.",
+        ".dmd.ll.dmd.dmd.",
+        "lmmdlmmdmmdlmmdl",
+        "dmmdmmdmmdmmdmmd",
+        ".dmmddmmdmmddmd.",
+        "..ddddmmdddddd..",
+        "...dddddddddd..."
+      ]
+    },
+    {
+      "id": "clover_patch_pink",
+      "name": "アカツメクサの群生",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.6,
+      "palette": {
+        ".": null,
+        "d": "#285e2e",
+        "m": "#4a8f41",
+        "l": "#79bd59",
+        "p": "#e87ca8"
+      },
+      "pixels": [
+        "...p......p.....",
+        "..lpl....lpl.p..",
+        ".ldmd.ll.dmdlpl.",
+        "lmmdlmmdmmdmdmd.",
+        "dmmdmmdmmdmmdmmd",
+        ".dmmddmmdmmddmd.",
+        "..ddddmmdddddd..",
+        "...dddddddddd..."
+      ]
+    },
+    {
+      "id": "grass_tall_c",
+      "name": "穂のある背の高い草 C（右傾き）",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.02,
+      "palette": {
+        ".": null,
+        "d": "#2c612d",
+        "m": "#4f943f",
+        "l": "#83c758",
+        "y": "#ebda7c"
+      },
+      "pixels": [
+        "...........y....",
+        "......y....yy...",
+        "......yy...yy...",
+        "..y...yy...ml...",
+        "..yy..ml...md...",
+        "..ml..md...mdl..",
+        "..md..mdl..mmd..",
+        "..mdl.mmd..mmdl.",
+        "..mmd.mmd..mmmd.",
+        "..mmd.mmmd.mmmd.",
+        "..mmd.mmmd.mmmmd",
+        "..mmmdmmmd.dmmmd",
+        "..mdmmmdmmmdmmmd",
+        "..mdmmmdmmmdmmmd",
+        "..dmddmmddmmdddd",
+        "...ddddddddddd.."
+      ]
+    },
+    {
+      "id": "grass_tall_green",
+      "name": "青々とした背高草",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#24592c",
+        "m": "#428c3e",
+        "l": "#78c456",
+        "y": "#b5e374"
+      },
+      "pixels": [
+        "........y.......",
+        "....y...yy......",
+        "....yy..yy...y..",
+        "....yy..ml...yy.",
+        "....ml..md...yy.",
+        ".l..md..md..ml..",
+        ".m..md..md..md..",
+        ".md.md..mdl.md..",
+        ".md.mdl.mmd.mdl.",
+        ".mm.mmd.mmd.mmd.",
+        ".mm.mmd.mmd.mmd.",
+        ".mm.mmd.mmd.mmmd",
+        ".mmdmmmdmmmdmmmd",
+        ".mmdmmmdmmmdmmmd",
+        ".ddmddmmddmmdddd",
+        "..ddddddddddddd."
+      ]
+    },
+    {
+      "id": "grass_reed_sedge",
+      "name": "水辺・湿地のスゲ草",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.1,
+      "palette": {
+        ".": null,
+        "d": "#224f35",
+        "m": "#3b7d50",
+        "l": "#6cb373",
+        "y": "#b59457"
+      },
+      "pixels": [
+        ".....l....l.....",
+        "....lm...lm.....",
+        "..l.dm...dm..l..",
+        ".lm.dm.y.dm.lm..",
+        ".dm.dm.y.dm.dm..",
+        ".dm.dm.y.dm.dm..",
+        ".dmmddmmddmmdm..",
+        "dmmmddmmddmmmdm.",
+        "dmmmdmmmdmmmmdm.",
+        "dmmmdmmmdmmmmdm.",
+        "dmmmdmmmdmmmmdm.",
+        "dmmmdmmmdmmmmdm.",
+        "dmmmdmmmdmmmmdm.",
+        "ddddmmddmmddmdd.",
+        ".dddddddddddddd.",
+        "..dddddddddddd.."
+      ]
+    },
+    {
+      "id": "fern_c",
+      "name": "山地のシダ C（若葉）",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 0.85,
+      "palette": {
+        ".": null,
+        "d": "#2a632e",
+        "m": "#529c45",
+        "l": "#8fd466"
+      },
+      "pixels": [
+        "........ll......",
+        ".......lmml.....",
+        "......lmddml....",
+        "....ll.mddm.ll..",
+        "...lmmlmddmlmml.",
+        "...mddmmddmmddm.",
+        "..ll.mddddddm.ll",
+        ".lmml.mddddm.lmm",
+        ".mddmm.mddm.mmdd",
+        "..mdddmmddmmdddm",
+        "...mddddddddddm.",
+        "...lmmddddddmml.",
+        "....mddddddddm..",
+        ".....mddddddm...",
+        "......dddddd....",
+        ".......dddd....."
+      ]
+    },
+    {
+      "id": "fern_d",
+      "name": "山地のシダ D（大株）",
+      "category": "grass",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.12,
+      "palette": {
+        ".": null,
+        "d": "#1c4a26",
+        "m": "#347336",
+        "l": "#62a64c"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "....ll....ll....",
+        "...lmml..lmml...",
+        "..lmddm..mddml..",
+        ".ll.mddmmddm.ll.",
+        "lmmlmddddddmlmml",
+        "mddmmddddddmmddm",
+        ".mddddddddddddm.",
+        "..mddddddddddm..",
+        ".lmmddddddddmml.",
+        "..mddddddddddm..",
+        "...mddddddddm...",
+        "....dddddddd....",
+        ".....dddddd.....",
+        "......dddd......"
+      ]
+    },
+    {
+      "id": "moss_cushion_a",
+      "name": "ふかふかの苔クッション A",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.55,
+      "palette": {
+        ".": null,
+        "d": "#2b5924",
+        "m": "#518c34",
+        "l": "#8ac44b"
+      },
+      "pixels": [
+        "................",
+        ".....llll.......",
+        "...llllllll.....",
+        "..llmmmmmmll....",
+        ".lmmmmmmmmmml...",
+        "lmmmddddddmmml..",
+        "dddddddddddddd..",
+        ".dddddddddddd..."
+      ]
+    },
+    {
+      "id": "moss_cushion_b",
+      "name": "キノコ付きの苔クッション",
+      "category": "grass",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.58,
+      "palette": {
+        ".": null,
+        "d": "#2b5924",
+        "m": "#518c34",
+        "l": "#8ac44b",
+        "r": "#e05341"
+      },
+      "pixels": [
+        "....rr..........",
+        "...rrrr..ll.....",
+        "....ll.llllll...",
+        "..llmmllmmmmll..",
+        ".lmmmmmmmmmmmml.",
+        "lmmmddddddmmmmml",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    }
+  ]
+}
