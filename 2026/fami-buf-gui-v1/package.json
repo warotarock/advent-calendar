@@ -1,0 +1,15 @@
+{
+  "name": "fami-buf-gui",
+  "version": "1.0.0",
+  "description": "Fami 8x8 block dirty buffer rendering GUI",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ファミ 8x8 ダーティブロック バッファ レンダラー</title>
+  <style>
+    body {
+      background-color: #121212;
+      color: #e0e0e0;
+      font-family: monospace;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 {
+      margin: 0 0 12px 0;
+      font-size: 1.3rem;
+      letter-spacing: 0.05em;
+    }
+    #page-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      background: #2b2b2b;
+      color: #bbb;
+      border: 1px solid #444;
+      padding: 8px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn:hover {
+      background: #383838;
+      color: #fff;
+    }
+    .tab-btn.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #3b82f6;
+    }
+    #container {
+      display: flex;
+      gap: 24px;
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+    canvas {
+      image-rendering: pixelated;
+      width: 512px;
+      height: 480px;
+      border: 2px solid #333;
+      background: #000;
+      cursor: pointer;
+      outline: none;
+    }
+    #sidebar {
+      width: 290px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel {
+      background: #252525;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hidden {
+      display: none !important;
+    }
+    label {
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+    textarea, select {
+      background: #181818;
+      border: 1px solid #444;
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-family: inherit;
+      resize: vertical;
+    }
+    textarea {
+      min-height: 80px;
+      line-height: 1.4;
+    }
+    button.action-btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+    }
+    button.action-btn:hover {
+      background: #1d4ed8;
+    }
+    .guide-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.83rem;
+      line-height: 1.7;
+      color: #cbd5e1;
+    }
+    #stats {
+      font-size: 0.85rem;
+      line-height: 1.8;
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body>
+  <h1>Fami 8x8 Dirty Buffer Engine</h1>
+
+  <div id="page-tabs">
+    <button id="tab-demo" class="tab-btn active">RPGメニューデモ</button>
+    <button id="tab-test" class="tab-btn">テスト画面</button>
+  </div>
+
+  <div id="container">
+    <canvas id="screen-canvas" tabindex="0"></canvas>
+    <div id="sidebar">
+      <!-- デモ画面専用パネル -->
+      <div id="demo-controls" class="panel">
+        <strong>操作方法（RPGメニューデモ）</strong>
+        <ul class="guide-list">
+          <li><strong>移動:</strong> 矢印キー / WASD / マウス移動</li>
+          <li><strong>決定:</strong> Enter / Space / Z / 左クリック</li>
+          <li><strong>戻る:</strong> Esc / Backspace / X / 右クリック</li>
+        </ul>
+      </div>
+
+      <!-- テスト画面専用パネル -->
+      <div id="test-controls" class="hidden" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="panel">
+          <strong>枠スタイル（プリセット）</strong>
+          <select id="frame-style">
+            <option value="rounded" selected>角丸枠 (Rounded)</option>
+            <option value="square">角ばり枠 (Square)</option>
+            <option value="double">二重線枠 (Double)</option>
+          </select>
+        </div>
+
+        <div class="panel">
+          <strong>フォント指定テスト</strong>
+          <label for="font-select">フォントファミリー:</label>
+          <select id="font-select">
+            <option value="gothic" selected>MS Gothic / Monospace (標準ドット風)</option>
+            <option value="mincho">MS Mincho / Serif (明朝風)</option>
+            <option value="meiryo">Meiryo / Sans (丸みゴシック)</option>
+          </select>
+        </div>
+
+        <div class="panel">
+          <strong>リアルタイム複数行テキスト入力</strong>
+          <label for="text-input">入力すると即座に反映されます:</label>
+          <textarea id="text-input">勇者は伝説の剣を手に入れた！
+まばゆい光があたりをつつみこむ。</textarea>
+        </div>
+
+        <div class="panel">
+          <strong>テスト用表示切替</strong>
+          <button id="toggle-left-frame" class="action-btn">左下ステータス枠 表示/非表示</button>
+        </div>
+      </div>
+
+      <!-- 共通コントロール -->
+      <div class="panel">
+        <strong>可視化コントロール</strong>
+        <button id="toggle-grid" class="action-btn">8x8 グリッド切替</button>
+        <button id="toggle-highlight" class="action-btn">更新ブロック強調表示</button>
+      </div>
+
+      <div class="panel">
+        <strong>統計 (リアルタイム)</strong>
+        <div id="stats">計測中...</div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="./dist/playground/main.js"></script>
+</body>
+</html>
