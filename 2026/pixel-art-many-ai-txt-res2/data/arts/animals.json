@@ -1,0 +1,219 @@
+{
+  "arts": [
+    {
+      "id": "sheep_grazing",
+      "name": "草を食む羊",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "w": "#f7f5ed",
+        "s": "#d6d1c4",
+        "k": "#3b3530",
+        "p": "#9e8e7e"
+      },
+      "pixels": [
+        ".....wwwwww.....",
+        "....wwwwwwww....",
+        "...wwwwwwwwww...",
+        "..kwwwwwwwwwss..",
+        ".kk.sssssssss...",
+        ".kk..ss....ss...",
+        ".....kp....kp...",
+        ".....kk....kk..."
+      ]
+    },
+    {
+      "id": "sheep_standing",
+      "name": "立ち姿の羊",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "w": "#f7f5ed",
+        "s": "#d6d1c4",
+        "k": "#3b3530",
+        "p": "#9e8e7e"
+      },
+      "pixels": [
+        "..kk.wwwwww.....",
+        ".kkkwwwwwwww....",
+        "..kwwwwwwwwww...",
+        "...wwwwwwwwwss..",
+        "....sssssssss...",
+        ".....ss...ss....",
+        ".....kp...kp....",
+        ".....kk...kk...."
+      ]
+    },
+    {
+      "id": "cow_alpine",
+      "name": "アルプスの乳牛",
+      "category": "animals",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.65,
+      "palette": {
+        ".": null,
+        "w": "#f5f2ea",
+        "b": "#7d4f2d",
+        "d": "#472c18",
+        "y": "#f0c850"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..d..d..........",
+        ".bwwwwb.........",
+        ".bwwwwbbbbwwbb..",
+        ".bwwwybbbbwwbbw.",
+        "..ddd.bbwwwwbbw.",
+        "......bbwwwwbb..",
+        "......bb....bb..",
+        "......bb....bb..",
+        "......bb....bb..",
+        "......dd....dd..",
+        "......dd....dd.."
+      ]
+    },
+    {
+      "id": "birds_flock",
+      "name": "空を飛ぶ小鳥の群れ",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 2.4,
+      "palette": {
+        ".": null,
+        "d": "#3b4c5e",
+        "m": "#60778f",
+        "w": "#e8f1f8"
+      },
+      "pixels": [
+        ".d...d..........",
+        "..dmd......d..d.",
+        "...w........dm..",
+        "................",
+        "......d...d.....",
+        ".......dmd......",
+        "........w.......",
+        "................"
+      ]
+    },
+    {
+      "id": "sheep_grazing_r",
+      "name": "草を食む羊（右向き）",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "w": "#f7f5ed",
+        "s": "#d6d1c4",
+        "k": "#3b3530",
+        "p": "#9e8e7e"
+      },
+      "pixels": [
+        ".....wwwwww.....",
+        "....wwwwwwww....",
+        "...wwwwwwwwww...",
+        "..sswwwwwwwwwk..",
+        "...sssssssss.kk.",
+        "...ss....ss..kk.",
+        "...pk....pk.....",
+        "...kk....kk....."
+      ]
+    },
+    {
+      "id": "cow_holstein",
+      "name": "白黒の乳牛（右向き）",
+      "category": "animals",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.65,
+      "palette": {
+        ".": null,
+        "w": "#f7f7f5",
+        "b": "#33363b",
+        "d": "#1c1e21",
+        "y": "#f0c850"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "................",
+        "................",
+        "..........d..d..",
+        ".........bwwwwb.",
+        "..bbwwbbbbwwwwb.",
+        ".wbbwwbbbbywwwb.",
+        ".wbbwwwwbb.ddd..",
+        "..bbwwwwbb......",
+        "..bb....bb......",
+        "..bb....bb......",
+        "..bb....bb......",
+        "..dd....dd......",
+        "..dd....dd......"
+      ]
+    },
+    {
+      "id": "goat_alpine",
+      "name": "アルプスの白ヤギ",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "w": "#f5f2e9",
+        "s": "#cfc8b8",
+        "b": "#6e5842",
+        "k": "#362c24"
+      },
+      "pixels": [
+        "..b..b..........",
+        "..wwww..........",
+        ".kwwwwwwwwwww...",
+        "..wwwwwsssswws..",
+        "...k..sssssss...",
+        "......ss...ss...",
+        "......ss...ss...",
+        "......kk...kk..."
+      ]
+    },
+    {
+      "id": "butterflies_pair",
+      "name": "舞う黄色と白の蝶",
+      "category": "animals",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.9,
+      "palette": {
+        ".": null,
+        "y": "#ffe047",
+        "o": "#e6a817",
+        "w": "#ffffff",
+        "k": "#3d352e"
+      },
+      "pixels": [
+        ".yy.yy..........",
+        ".yokoy..........",
+        "..y.y.....ww.ww.",
+        "..........wkwkw.",
+        "...........w.w..",
+        "................",
+        "................",
+        "................"
+      ]
+    }
+  ]
+}

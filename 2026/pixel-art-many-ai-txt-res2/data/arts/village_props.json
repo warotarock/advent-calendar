@@ -1,0 +1,637 @@
+{
+  "arts": [
+    {
+      "id": "fence_wood_a",
+      "name": "牧場の木柵 A",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#5e3d24",
+        "m": "#8a5d3b",
+        "l": "#b38259"
+      },
+      "pixels": [
+        ".lm..........lm.",
+        "llmmllllllllmmll",
+        "dmmmdmmmmmmmdmmd",
+        ".dm..........dm.",
+        ".lm..........lm.",
+        "llmmllllllllmmll",
+        "dmmmdmmmmmmmdmmd",
+        ".dm..........dm."
+      ]
+    },
+    {
+      "id": "fence_wood_b",
+      "name": "牧場の木柵 B（草添え）",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#5e3d24",
+        "m": "#8a5d3b",
+        "l": "#b38259",
+        "g": "#529942"
+      },
+      "pixels": [
+        ".lm..........lm.",
+        "llmmllllllllmmll",
+        "dmmmdmmmmmmmdmmd",
+        ".dm..........dm.",
+        ".lm....g.....lm.",
+        "llmmlllgllllmmll",
+        "dmmmdmgggmmmdmmd",
+        "gdm..ggggg...dmg"
+      ]
+    },
+    {
+      "id": "stone_wall_low",
+      "name": "村の低い石垣",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1.05,
+      "palette": {
+        ".": null,
+        "d": "#5f686e",
+        "m": "#8e999e",
+        "l": "#c2ccd1",
+        "g": "#599c46"
+      },
+      "pixels": [
+        ".gg.............",
+        "glllldllllldlll.",
+        "dmmmmdmmmmmdmmmd",
+        "dddddddddddddddd",
+        "llldllllldllllld",
+        "mmmdmmmmmdmmmmmd",
+        "dddddddddddddddd",
+        "mmmmmdmmmmmdmmmm"
+      ]
+    },
+    {
+      "id": "village_well",
+      "name": "村の石造り井戸",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 2.2,
+      "palette": {
+        ".": null,
+        "r": "#b54b38",
+        "b": "#6e4429",
+        "s": "#8c969c",
+        "l": "#c9d2d6"
+      },
+      "pixels": [
+        "......rrrr......",
+        "....rrrrrrrr....",
+        "..rrrrrrrrrrrr..",
+        ".rrrrrrrrrrrrrr.",
+        ".bbbbbbbbbbbbbb.",
+        "...bb......bb...",
+        "...bb..bb..bb...",
+        "...bb..bb..bb...",
+        "...bb......bb...",
+        "..slllllllllls..",
+        "..ssllssllssll..",
+        "..ssssllssssll..",
+        "..ssllssllssll..",
+        "..ssssssssssss..",
+        ".ssssssssssssss.",
+        ".ssssssssssssss."
+      ]
+    },
+    {
+      "id": "signpost_wood",
+      "name": "山道の木製道標",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.85,
+      "palette": {
+        ".": null,
+        "d": "#593922",
+        "m": "#8c5e3a",
+        "l": "#c29263",
+        "w": "#f0ead8"
+      },
+      "pixels": [
+        ".......lm.......",
+        ".......dm.......",
+        "..lllllllllll...",
+        ".llwllwwllwlll..",
+        "..ddddddddddd...",
+        ".......dm.......",
+        "....lllllllllll.",
+        "...llwwllwllwwll",
+        "....ddddddddddd.",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        "......ddmm......",
+        ".....ddddmm....."
+      ]
+    },
+    {
+      "id": "lantern_post",
+      "name": "村の街灯ランタン",
+      "category": "village_props",
+      "width": 16,
+      "height": 32,
+      "defaultScale": 3.2,
+      "palette": {
+        ".": null,
+        "d": "#2e363d",
+        "m": "#53606b",
+        "y": "#ffd766",
+        "w": "#fff7d6"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "......dddd......",
+        "....dddddddd....",
+        "....ddwwwwdd....",
+        "....ddwyywdd....",
+        "....ddwyywdd....",
+        "....dddddddd....",
+        "......dmm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        ".......dm.......",
+        "......ddmm......",
+        "......ddmm......",
+        ".....dddmmm.....",
+        ".....dddmmm.....",
+        "....ddddmmmm....",
+        "....dddddddd...."
+      ]
+    },
+    {
+      "id": "haystack",
+      "name": "黄金の干草の山",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.65,
+      "palette": {
+        ".": null,
+        "d": "#9c7427",
+        "m": "#cfa23a",
+        "l": "#f0cb5b",
+        "h": "#fff099"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "......hhhh......",
+        "....hhllllhh....",
+        "...hllllllllh...",
+        "..llmmllllmmll..",
+        "..lmmmmllmmmml..",
+        ".llmmmmmmmmmmll.",
+        ".lmmmmmmmmmmmml.",
+        "lmmmddmmmmddmml.",
+        "mmddddddmmddddm.",
+        "mdddddddddddddd.",
+        "dddddddddddddddd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "woodpile",
+      "name": "積まれた薪の山",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "d": "#4f311d",
+        "m": "#825434",
+        "l": "#c99b6d"
+      },
+      "pixels": [
+        "....dlddlddld...",
+        "...dmmldmldmmd..",
+        "..dlddlddlddld..",
+        ".dmmldmldmldmmd.",
+        ".dlddlddlddlddld",
+        "dmmldmldmldmldmd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "fence_wood_post",
+      "name": "牧場の木柵（角柱）",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#5e3d24",
+        "m": "#8a5d3b",
+        "l": "#b38259"
+      },
+      "pixels": [
+        "......lmm.......",
+        "......dmm.......",
+        "......dmm.......",
+        "......dmm.......",
+        "......dmm.......",
+        "......dmm.......",
+        ".....ddmmm......",
+        ".....ddmmm......"
+      ]
+    },
+    {
+      "id": "fence_wood_broken",
+      "name": "古い傾いた木柵",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#573a24",
+        "m": "#805739",
+        "l": "#a87d59"
+      },
+      "pixels": [
+        ".lm.............",
+        "llmmllllll...lm.",
+        "dmmmdmmmmm..dmm.",
+        ".dm.........dmm.",
+        ".lm.....llllmmll",
+        "llmmll..mmmmmmmd",
+        "dmmmdm.......dm.",
+        ".dm..........dm."
+      ]
+    },
+    {
+      "id": "fence_wood_flower",
+      "name": "赤い花付きの木柵",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1.02,
+      "palette": {
+        ".": null,
+        "d": "#5e3d24",
+        "m": "#8a5d3b",
+        "r": "#e84855",
+        "g": "#4a9140"
+      },
+      "pixels": [
+        ".dm...rr..rr.dm.",
+        "dmmmmggggggmmmmd",
+        "dmmmdggggggdmmd.",
+        ".dm..........dm.",
+        ".dm..........dm.",
+        "dmmmmmmmmmmmmmmd",
+        "dmmmdmmmmmmmdmmd",
+        ".dm..........dm."
+      ]
+    },
+    {
+      "id": "stone_wall_pillar",
+      "name": "石垣の門柱",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1.15,
+      "palette": {
+        ".": null,
+        "d": "#5f686e",
+        "m": "#8e999e",
+        "l": "#c2ccd1",
+        "g": "#599c46"
+      },
+      "pixels": [
+        "....llllllll....",
+        "....mmmmmmmm....",
+        "....dddddddd....",
+        ".....llldll.....",
+        ".....mmmdmm.....",
+        ".....dddddd.....",
+        "....llldllll....",
+        "....mmmmmmmm...."
+      ]
+    },
+    {
+      "id": "wooden_bench",
+      "name": "広場の木製ベンチ",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#593922",
+        "m": "#8f5f3b",
+        "l": "#c28f5e"
+      },
+      "pixels": [
+        "..llllllllllll..",
+        "..mmmmmmmmmmmm..",
+        "..dd........dd..",
+        ".llllllllllllll.",
+        ".mmmmmmmmmmmmmm.",
+        "..dd........dd..",
+        "..dd........dd..",
+        "..dd........dd.."
+      ]
+    },
+    {
+      "id": "flower_planter",
+      "name": "村の花壇プランター",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.9,
+      "palette": {
+        ".": null,
+        "b": "#784c2c",
+        "g": "#478f3f",
+        "r": "#f25757",
+        "y": "#ffd647"
+      },
+      "pixels": [
+        "...rr..yy..rr...",
+        "..grrggygggrrg..",
+        "..gggggggggggg..",
+        ".bbbbbbbbbbbbbb.",
+        "..bbbbbbbbbbbb..",
+        "..bbbbbbbbbbbb..",
+        "..bbbbbbbbbbbb..",
+        "...bbbbbbbbbb..."
+      ]
+    },
+    {
+      "id": "wooden_barrels",
+      "name": "木樽のまとまり",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1,
+      "palette": {
+        ".": null,
+        "d": "#4f311d",
+        "m": "#875734",
+        "l": "#bd8a5c",
+        "s": "#525c63"
+      },
+      "pixels": [
+        "..dmmm...dmmm...",
+        ".ssssss.ssssss..",
+        ".dmlmmd.dmlmmd..",
+        ".dmlmmd.dmlmmd..",
+        ".ssssss.ssssss..",
+        ".dmlmmd.dmlmmd..",
+        "..dddd...dddd...",
+        "..dddd...dddd..."
+      ]
+    },
+    {
+      "id": "wooden_cart",
+      "name": "干草を積んだ荷車",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1.25,
+      "palette": {
+        ".": null,
+        "d": "#593922",
+        "m": "#8c5d3a",
+        "y": "#f0cb5b",
+        "l": "#fff099"
+      },
+      "pixels": [
+        ".....lllyy......",
+        "....lyyyyyy.....",
+        "...mmyyyyyymm...",
+        ".mmdddddddddd...",
+        "....dmd..dmd....",
+        "....ddd..ddd....",
+        "....dmd..dmd....",
+        ".....d....d....."
+      ]
+    },
+    {
+      "id": "hay_bale_round",
+      "name": "丸い干草ロール",
+      "category": "village_props",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 1.25,
+      "palette": {
+        ".": null,
+        "d": "#9c7427",
+        "m": "#cfa23a",
+        "l": "#f0cb5b",
+        "h": "#fff099"
+      },
+      "pixels": [
+        "...hhhhhhhhhh...",
+        "..hllllllllllh..",
+        ".hlmmllllmmlmlh.",
+        ".hlmmdllmmmdmlh.",
+        ".hlmmllllmmlmlh.",
+        ".mmddddddddddmm.",
+        "..dddddddddddd..",
+        "...dddddddddd..."
+      ]
+    },
+    {
+      "id": "laundry_line",
+      "name": "風に揺れる洗濯物",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.8,
+      "palette": {
+        ".": null,
+        "b": "#6e4529",
+        "w": "#f7f7f5",
+        "r": "#e36464",
+        "c": "#6ba8e5"
+      },
+      "pixels": [
+        "................",
+        ".b............b.",
+        ".bbbbbbbbbbbbbb.",
+        ".b.www.rr.ccc.b.",
+        ".b.www.rr.ccc.b.",
+        ".b.www.rr.ccc.b.",
+        ".b.w.w....ccc.b.",
+        ".b............b.",
+        ".b............b.",
+        ".b............b.",
+        ".b............b.",
+        ".b............b.",
+        ".b............b.",
+        ".b............b.",
+        "bbb..........bbb",
+        "bbb..........bbb"
+      ]
+    },
+    {
+      "id": "mailbox_wood",
+      "name": "村の郵便受け",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.4,
+      "palette": {
+        ".": null,
+        "b": "#6e4529",
+        "r": "#d94c3d",
+        "w": "#f5f0e4",
+        "d": "#3d281a"
+      },
+      "pixels": [
+        "................",
+        "................",
+        ".....rrrrrr.....",
+        "....rrrrrrrr....",
+        "....rrwwwwrr....",
+        "....rrrrrrrr....",
+        "....dddddddd....",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        "......bbbb......",
+        ".....bbbbbb.....",
+        ".....dddddd....."
+      ]
+    },
+    {
+      "id": "scarecrow_meadow",
+      "name": "牧場の案山子（かかし）",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.85,
+      "palette": {
+        ".": null,
+        "b": "#6e4529",
+        "y": "#f0ca59",
+        "r": "#cc4b3d",
+        "c": "#4c7cb0"
+      },
+      "pixels": [
+        ".....yyyyyy.....",
+        "....yyyyyyyy....",
+        "......yyyy......",
+        "......yyyy......",
+        "..bbbbbbbbbbbb..",
+        "....rrrrrrrr....",
+        ".....rrrrrr.....",
+        ".....rrrrrr.....",
+        ".....cccccc.....",
+        ".....cc..cc.....",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        ".......bb.......",
+        "......bbbb......",
+        ".....bbbbbb....."
+      ]
+    },
+    {
+      "id": "signpost_double",
+      "name": "分岐点の道標（右向き）",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.85,
+      "palette": {
+        ".": null,
+        "d": "#593922",
+        "m": "#8c5e3a",
+        "l": "#c29263",
+        "w": "#f0ead8"
+      },
+      "pixels": [
+        ".......ml.......",
+        ".......md.......",
+        "...lllllllllll..",
+        "..lllwllwwllwll.",
+        "...ddddddddddd..",
+        ".......md.......",
+        ".lllllllllll....",
+        "llwwllwllwwll...",
+        ".ddddddddddd....",
+        ".......md.......",
+        ".......md.......",
+        ".......md.......",
+        ".......md.......",
+        ".......md.......",
+        "......mmdd......",
+        ".....mmdddd....."
+      ]
+    },
+    {
+      "id": "village_fountain",
+      "name": "村の石造り水飲み場",
+      "category": "village_props",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.7,
+      "palette": {
+        ".": null,
+        "s": "#7d888f",
+        "l": "#c4cfd4",
+        "d": "#525b61",
+        "c": "#66b8eb"
+      },
+      "pixels": [
+        "................",
+        "......llll......",
+        "......slls......",
+        "......slls......",
+        "......scds......",
+        ".......cc.......",
+        ".......cc.......",
+        "......cccc......",
+        "..llcccccccccl..",
+        ".llssssssssssll.",
+        ".lssssssssssssl.",
+        ".lssllssssllssl.",
+        ".lssssssssssssl.",
+        ".dddddddddddddd.",
+        ".dddddddddddddd.",
+        "..dddddddddddd.."
+      ]
+    }
+  ]
+}

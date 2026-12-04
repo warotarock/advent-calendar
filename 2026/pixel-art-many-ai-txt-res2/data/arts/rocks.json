@@ -1,0 +1,384 @@
+{
+  "arts": [
+    {
+      "id": "rock_mossy_a",
+      "name": "苔むした石灰岩 A",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.9,
+      "palette": {
+        ".": null,
+        "d": "#6b7578",
+        "m": "#9aa6a8",
+        "l": "#cad4d6",
+        "g": "#5c9e47"
+      },
+      "pixels": [
+        ".....ggll.......",
+        "...ggllllll.....",
+        "..ggllmmmmll....",
+        ".gllmmmmmmmmmd..",
+        ".lmmmmmmmmmmmdd.",
+        "dmmmmmmmmmmdddd.",
+        "dddmmmmddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_mossy_b",
+      "name": "平たい石灰岩 B",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.78,
+      "palette": {
+        ".": null,
+        "d": "#646e73",
+        "m": "#95a1a6",
+        "l": "#c6d0d4",
+        "g": "#549642"
+      },
+      "pixels": [
+        "................",
+        "....llllggg.....",
+        "..llllmmmgggg...",
+        ".llmmmmmmmmmdd..",
+        ".lmmmmmmmmmmmdd.",
+        "dmmmmmmmmmddddd.",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_boulder_large",
+      "name": "アルプスの大岩",
+      "category": "rocks",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.9,
+      "palette": {
+        ".": null,
+        "d": "#5f696e",
+        "m": "#8f9ca1",
+        "l": "#c2cdd1",
+        "g": "#599945"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "......ggll......",
+        "....ggglllll....",
+        "...gglllmmmll...",
+        "..gllmmmmmmmmd..",
+        "..lmmmmmmmmmmdd.",
+        ".lmmmmmmmmmmmdd.",
+        ".lmmmmmmmmmdddd.",
+        "dmmmmmmmmmddddd.",
+        "dmmmmmmmmdddddd.",
+        "ddmmmmmmdddddddd",
+        "dddmmmmddddddddd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_cairn",
+      "name": "登山道の積み石（ケルン）",
+      "category": "rocks",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 1.25,
+      "palette": {
+        ".": null,
+        "d": "#626b70",
+        "m": "#96a1a6",
+        "l": "#ccd6d9",
+        "g": "#5c9e47"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "......ll........",
+        ".....lmmd.......",
+        ".....dddd.......",
+        "....llmmmd......",
+        "....mmmmdd......",
+        "....dddddd......",
+        "...llmmmmdd.....",
+        "...mmmmmmdd.....",
+        "...dddddddd.....",
+        "..ggllmmmmdd....",
+        ".gllmmmmmmmdd...",
+        ".dmmmmmmmmdddd..",
+        "ddddddddddddddd.",
+        ".ddddddddddddd.."
+      ]
+    },
+    {
+      "id": "rock_mossy_c",
+      "name": "苔むした石灰岩 C（右向き）",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.85,
+      "palette": {
+        ".": null,
+        "d": "#6b7578",
+        "m": "#9aa6a8",
+        "l": "#cad4d6",
+        "g": "#5c9e47"
+      },
+      "pixels": [
+        ".......llgg.....",
+        ".....llllllgg...",
+        "....llmmmmllgg..",
+        "..dmmmmmmmmmllg.",
+        ".ddmmmmmmmmmmml.",
+        ".ddddmmmmmmmmmmd",
+        "dddddddddmmmmddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_pebbles",
+      "name": "小石の集まり",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.65,
+      "palette": {
+        ".": null,
+        "d": "#646e73",
+        "m": "#95a1a6",
+        "l": "#cbd4d9",
+        "g": "#549642"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "....ll..........",
+        "...lmmd....ll...",
+        ".llmmmm..llmmd..",
+        "lmmdddd.lmmmdd..",
+        "ddddddd.dddddd..",
+        ".ddddd...dddd..."
+      ]
+    },
+    {
+      "id": "rock_warm_granite",
+      "name": "暖色の花崗岩",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.95,
+      "palette": {
+        ".": null,
+        "d": "#6b635b",
+        "m": "#9c9186",
+        "l": "#cfc5b8",
+        "g": "#5c9e47"
+      },
+      "pixels": [
+        "................",
+        ".....gggllll....",
+        "...ggggmmmllll..",
+        "..ddmmmmmmmmmll.",
+        ".ddmmmmmmmmmmml.",
+        ".dddddmmmmmmmmmd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_boulder_tall",
+      "name": "切り立った岩塊",
+      "category": "rocks",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 2.2,
+      "palette": {
+        ".": null,
+        "d": "#566066",
+        "m": "#859299",
+        "l": "#becad0",
+        "g": "#589645"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "......llgg......",
+        "....lllllggg....",
+        "...llmmmlllgg...",
+        "..dmmmmmmmmllg..",
+        ".ddmmmmmmmmmml..",
+        ".ddmmmmmmmmmmml.",
+        ".ddddmmmmmmmmml.",
+        ".dddddmmmmmmmmmd",
+        ".ddddddmmmmmmmmd",
+        "ddddddddmmmmmmdd",
+        "dddddddddmmmmddd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_boulder_snow",
+      "name": "雪を被った高山の岩",
+      "category": "rocks",
+      "width": 16,
+      "height": 16,
+      "defaultScale": 2.1,
+      "palette": {
+        ".": null,
+        "d": "#5a6670",
+        "m": "#8b99a3",
+        "l": "#c4d0d9",
+        "w": "#f5f9fc"
+      },
+      "pixels": [
+        "................",
+        "................",
+        "................",
+        "......wwll......",
+        "....wwwlllll....",
+        "...wwlllmmmll...",
+        "..wllmmmmmmmmd..",
+        "..lmmmmmmmmmmdd.",
+        ".lmmmmmmmmmmmdd.",
+        ".lmmmmmmmmmdddd.",
+        "dmmmmmmmmmddddd.",
+        "dmmmmmmmmdddddd.",
+        "ddmmmmmmdddddddd",
+        "dddmmmmddddddddd",
+        "dddddddddddddddd",
+        ".dddddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_flower_side",
+      "name": "花添えの庭石",
+      "category": "rocks",
+      "width": 16,
+      "height": 8,
+      "defaultScale": 0.88,
+      "palette": {
+        ".": null,
+        "d": "#6b7578",
+        "m": "#9aa6a8",
+        "l": "#cad4d6",
+        "y": "#ffd43b"
+      },
+      "pixels": [
+        "......llll......",
+        "....llllmmll....",
+        "...llmmmmmmmd...",
+        ".yy.lmmmmmmmdd..",
+        "yyy.dmmmmmmddd..",
+        ".y.ddmmmmdddddd.",
+        "...ddddddddddddd",
+        "....ddddddddddd."
+      ]
+    },
+    {
+      "id": "rock_crag_large",
+      "name": "山腹の大きな岩壁",
+      "category": "rocks",
+      "width": 32,
+      "height": 32,
+      "defaultScale": 4.5,
+      "palette": {
+        ".": null,
+        "d": "#586269",
+        "m": "#87949c",
+        "l": "#bcc8cf",
+        "g": "#549444"
+      },
+      "pixels": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        ".............m..................",
+        ".........mmglmmmmm..............",
+        "........ggggggglmmm.............",
+        ".......gggggggggllmm............",
+        "......mlggggggglllmmm...........",
+        "......lllllglllllllmmlm.........",
+        "......mlllllllllllgggggll.......",
+        ".....mmllllllllllgggggggll......",
+        ".....mmmmlllllllllgggggllll.....",
+        "....mmmmmmmmlmmmlllllllllll.....",
+        "....mmmmmmmmmmmlllllllllllll....",
+        "....mmmmmmmmmmmmllllllllllldd...",
+        "...mmmmmmmmmmmmmlllllllllllmd...",
+        "...dmmmmmmmmmmmmmlllllllllmddd..",
+        "...dmmmmmmmmmmmmmmlllllllmmddd..",
+        "..ddmmmmmmmmmmmmmmmmmlmmmmmdddd.",
+        "...ddmmmmmmmmmmmmmmmmmmmmmdddd..",
+        "...dddmmmmmmmmmmmmmmmmmmmddddd..",
+        "....dddmmmmmmmmmmmmmmmmmddddd...",
+        "....ddddmmmmmmmmmmmmmmmdddddd...",
+        "......ddddmmmmmmmmmmmdddddd.....",
+        ".......ddddddddmdddddddddd......",
+        "...dddddddddddddddddddddddddd...",
+        "...dddddddddddddddddddddddddd..."
+      ]
+    },
+    {
+      "id": "rock_crag_snow",
+      "name": "雪化粧の高山岩壁",
+      "category": "rocks",
+      "width": 32,
+      "height": 32,
+      "defaultScale": 4.8,
+      "palette": {
+        ".": null,
+        "d": "#596670",
+        "m": "#8998a3",
+        "l": "#c2cfd9",
+        "w": "#f2f7fa"
+      },
+      "pixels": [
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "................................",
+        "..................m.............",
+        "...............wwwwwww..........",
+        ".............mwwwwwwwwwm........",
+        "............mwwwwwwwwwwwm.......",
+        "............mmwwwwwwwwwll.......",
+        "...........mmmlwwwwwwwlllm......",
+        "...........mmlllllllllllll......",
+        "..........mlmmlllllllllllm......",
+        "........wwwwwwwllllllllllmm.....",
+        ".......wwwwwwwwwlllllllmmmm.....",
+        "......llwwwwwwwllmmlmmmmmmmm....",
+        "......lllllllllllmmmmmmmmmmmm...",
+        ".....lllllllllllllmmmmmmmmmmm...",
+        "....ddlllllllllllmmmmmmmmmmmm...",
+        "....dmlllllllllllmmmmmmmmmmmmm..",
+        "...dddmlllllllllmmmmmmmmmmmmmd..",
+        "...dddmmlllllllmmmmmmmmmmmmmmd..",
+        "..ddddmmmmmlmmmmmmmmmmmmmmmmmdd.",
+        "...ddddmmmmmmmmmmmmmmmmmmmmmdd..",
+        "...dddddmmmmmmmmmmmmmmmmmmmddd..",
+        "....dddddmmmmmmmmmmmmmmmmmddd...",
+        "....ddddddmmmmmmmmmmmmmmmdddd...",
+        "......ddddddmmmmmmmmmmmdddd.....",
+        ".......ddddddddddmdddddddd......",
+        "...dddddddddddddddddddddddddd...",
+        "...dddddddddddddddddddddddddd..."
+      ]
+    }
+  ]
+}

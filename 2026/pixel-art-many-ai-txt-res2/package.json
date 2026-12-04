@@ -1,0 +1,15 @@
+{
+  "name": "pixel-art-many-ai-txt-res",
+  "version": "1.0.0",
+  "description": "Alpine Pixel Art Countryside Demo - JSON Pixel Art & Heightmap Billboard Scene (WebGL2 + TypeScript)",
+  "private": true,
+  "scripts": {
+    "build": "tsc",
+    "watch": "tsc --watch",
+    "start": "tsc && node scripts/serve.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}
