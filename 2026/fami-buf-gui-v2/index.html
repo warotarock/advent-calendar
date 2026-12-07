@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ファミ 8x8 ダーティブロック バッファ レンダラー</title>
+  <style>
+    body {
+      background-color: #121212;
+      color: #e0e0e0;
+      font-family: monospace;
+      margin: 0;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    h1 {
+      margin: 0 0 12px 0;
+      font-size: 1.3rem;
+      letter-spacing: 0.05em;
+    }
+    #page-tabs {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .tab-btn {
+      background: #2b2b2b;
+      color: #bbb;
+      border: 1px solid #444;
+      padding: 8px 20px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+      transition: background 0.15s, color 0.15s;
+    }
+    .tab-btn:hover {
+      background: #383838;
+      color: #fff;
+    }
+    .tab-btn.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #3b82f6;
+    }
+    #container {
+      display: flex;
+      gap: 24px;
+      background: #1e1e1e;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.6);
+    }
+    canvas {
+      image-rendering: pixelated;
+      width: 512px;
+      height: 480px;
+      border: 2px solid #333;
+      background: #000;
+      cursor: pointer;
+      outline: none;
+    }
+    #sidebar {
+      width: 290px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .panel {
+      background: #252525;
+      border: 1px solid #3a3a3a;
+      border-radius: 6px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .hidden {
+      display: none !important;
+    }
+    label {
+      font-size: 0.85rem;
+      color: #aaa;
+    }
+    textarea, select {
+      background: #181818;
+      border: 1px solid #444;
+      color: #fff;
+      padding: 6px 8px;
+      border-radius: 4px;
+      font-family: inherit;
+      resize: vertical;
+    }
+    textarea {
+      min-height: 80px;
+      line-height: 1.4;
+    }
+    button.action-btn {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 8px 12px;
+      border-radius: 4px;
+      cursor: pointer;
+      font-family: inherit;
+      font-weight: bold;
+    }
+    button.action-btn:hover:not(:disabled) {
+      background: #1d4ed8;
+    }
+    button.action-btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    button.action-btn.secondary {
+      background: #3f3f46;
+    }
+    button.action-btn.secondary:hover:not(:disabled) {
+      background: #52525b;
+    }
+    .bench-btn-row {
+      display: flex;
+      gap: 8px;
+    }
+    .bench-btn-row button {
+      flex: 1;
+    }
+    .bench-check-list {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 0.82rem;
+      color: #e2e8f0;
+    }
+    .bench-check-list label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: #e2e8f0;
+      cursor: pointer;
+    }
+    #bench-progress {
+      font-size: 0.8rem;
+      color: #93c5fd;
+      min-height: 1.4em;
+      word-break: break-all;
+    }
+    #bench-results-panel {
+      width: 826px;
+      max-width: calc(100vw - 40px);
+      margin-top: 16px;
+      background: #1e1e1e;
+      border: 1px solid #3a3a3a;
+      border-radius: 8px;
+      padding: 16px 20px;
+      box-sizing: border-box;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    }
+    #bench-results-panel h2 {
+      margin: 0 0 10px 0;
+      font-size: 1rem;
+      color: #f8fafc;
+    }
+    .bench-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+    .bench-table th,
+    .bench-table td {
+      padding: 6px 8px;
+      border-bottom: 1px solid #333;
+      text-align: left;
+    }
+    .bench-table th {
+      color: #94a3b8;
+      background: #252525;
+      font-weight: bold;
+    }
+    .bench-table th.num,
+    .bench-table td.num {
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .bench-table tr.bench-cat-row td {
+      background: #262c3a;
+      color: #93c5fd;
+      font-weight: bold;
+      padding-top: 8px;
+    }
+    .bench-fast {
+      color: #4ade80;
+      font-weight: bold;
+    }
+    .bench-slow {
+      color: #f87171;
+    }
+    #bench-empty-msg {
+      margin: 12px 0 4px 0;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .guide-list {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.83rem;
+      line-height: 1.7;
+      color: #cbd5e1;
+    }
+    #stats {
+      font-size: 0.85rem;
+      line-height: 1.8;
+      color: #7dd3fc;
+    }
+  </style>
+</head>
+<body>
+  <h1>Fami 8x8 Dirty Buffer Engine</h1>
+
+  <div id="page-tabs">
+    <button id="tab-demo" class="tab-btn active">RPGメニューデモ</button>
+    <button id="tab-components" class="tab-btn">UIコンポーネント</button>
+    <button id="tab-custom" class="tab-btn">カスタム要素</button>
+    <button id="tab-test" class="tab-btn">その他テスト</button>
+    <button id="tab-bench" class="tab-btn">ベンチマーク</button>
+  </div>
+
+  <div id="container">
+    <canvas id="screen-canvas" tabindex="0"></canvas>
+    <div id="sidebar">
+      <!-- デモ画面専用パネル -->
+      <div id="demo-controls" class="panel">
+        <strong>操作方法（RPGメニューデモ）</strong>
+        <ul class="guide-list">
+          <li><strong>移動:</strong> 矢印キー / WASD / マウス移動</li>
+          <li><strong>決定:</strong> Enter / Space / Z / 左クリック</li>
+          <li><strong>戻る:</strong> Esc / Backspace / X / 右クリック</li>
+        </ul>
+      </div>
+
+      <!-- コンポーネントテスト専用パネル -->
+      <div id="components-controls" class="panel hidden">
+        <strong>操作方法（コンポーネント）</strong>
+        <ul class="guide-list">
+          <li><strong>フォーカス移動:</strong> クリック / Tab / Shift+Tab</li>
+          <li><strong>ボタン:</strong> 左クリック / Enter / Space</li>
+          <li><strong>チェックボックス:</strong> 左クリック / Enter / Space でON/OFF</li>
+          <li><strong>スライダー:</strong> ドラッグで1単位調整 / フォーカス中に ←→（A/D）で1ずつ微調整</li>
+        </ul>
+      </div>
+
+      <!-- カスタムノード専用パネル -->
+      <div id="custom-controls" class="panel hidden">
+        <strong>操作方法（カスタムノード）</strong>
+        <ul class="guide-list">
+          <li><strong>ボタン:</strong> ダメージ／かいふく で独自ゲージが増減</li>
+          <li><strong>実装例:</strong> <code>GaugeNode</code>（<code>nodeof</code>）＋ <code>LabeledGauge</code> 再利用</li>
+        </ul>
+      </div>
+
+      <!-- テスト画面専用パネル -->
+      <div id="test-controls" class="hidden" style="display: flex; flex-direction: column; gap: 14px;">
+        <div class="panel">
+          <strong>枠スタイル（プリセット）</strong>
+          <select id="frame-style">
+            <option value="rounded" selected>角丸枠 (Rounded)</option>
+            <option value="square">角ばり枠 (Square)</option>
+            <option value="double">二重線枠 (Double)</option>
+          </select>
+        </div>
+
+        <div class="panel">
+          <strong>フォント指定テスト</strong>
+          <label for="font-select">フォントファミリー:</label>
+          <select id="font-select">
+            <option value="gothic" selected>MS Gothic / Monospace (標準ドット風)</option>
+            <option value="mincho">MS Mincho / Serif (明朝風)</option>
+            <option value="meiryo">Meiryo / Sans (丸みゴシック)</option>
+          </select>
+        </div>
+
+        <div class="panel">
+          <strong>リアルタイム複数行テキスト入力</strong>
+          <label for="text-input">入力すると即座に反映されます:</label>
+          <textarea id="text-input">勇者は伝説の剣を手に入れた！
+まばゆい光があたりをつつみこむ。</textarea>
+        </div>
+
+        <div class="panel">
+          <strong>テスト用表示切替</strong>
+          <button id="toggle-left-frame" class="action-btn">左下ステータス枠 表示/非表示</button>
+        </div>
+      </div>
+
+      <!-- ベンチマーク専用パネル -->
+      <div id="bench-controls" class="panel hidden">
+        <strong>ベンチマーク設定</strong>
+        <label for="bench-iterations">反復回数（1項目あたり）:</label>
+        <select id="bench-iterations">
+          <option value="1000">1,000 回（高速）</option>
+          <option value="3000" selected>3,000 回（標準）</option>
+          <option value="10000">10,000 回（高精度）</option>
+        </select>
+
+        <label>計測カテゴリ:</label>
+        <div class="bench-check-list">
+          <label><input type="checkbox" id="bench-cat-flush" checked> 1. flush() 差分検出・変換</label>
+          <label><input type="checkbox" id="bench-cat-putimage" checked> 2. Canvas転送 (putImageData)</label>
+          <label><input type="checkbox" id="bench-cat-commander" checked> 3. UIツリー差分更新</label>
+          <label><input type="checkbox" id="bench-cat-text" checked> 4. 文字描画キャッシュ</label>
+        </div>
+
+        <div class="bench-btn-row">
+          <button id="bench-run" class="action-btn">計測実行</button>
+          <button id="bench-stop" class="action-btn secondary" disabled>停止</button>
+        </div>
+        <button id="bench-copy" class="action-btn secondary" disabled>Markdownコピー</button>
+        <div id="bench-progress">待機中</div>
+      </div>
+
+      <!-- 共通コントロール -->
+      <div class="panel">
+        <strong>可視化コントロール</strong>
+        <button id="toggle-grid" class="action-btn">8x8 グリッド切替</button>
+        <button id="toggle-highlight" class="action-btn">更新ブロック強調表示</button>
+      </div>
+
+      <div class="panel">
+        <strong>統計 (リアルタイム)</strong>
+        <div id="stats">計測中...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ベンチマーク結果テーブル（ベンチマークタブ時のみ表示） -->
+  <div id="bench-results-panel" class="hidden">
+    <h2>ベンチマーク結果一覧</h2>
+    <table class="bench-table">
+      <thead>
+        <tr>
+          <th>シナリオ</th>
+          <th>方式</th>
+          <th class="num">平均 (μs/frame)</th>
+          <th class="num">FPS換算</th>
+          <th class="num">基準比</th>
+          <th class="num">ダーティblk</th>
+        </tr>
+      </thead>
+      <tbody id="bench-results-body"></tbody>
+    </table>
+    <p id="bench-empty-msg">右パネルの「計測実行」ボタンを押すと、各種高速化手法の比較結果がここに表示されます。</p>
+  </div>
+  <script type="module" src="/src/playground/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,33 @@
+{
+  "name": "fami-buf-gui",
+  "version": "1.0.0",
+  "description": "Fami 8x8 block dirty buffer rendering GUI",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build:lib": "tsc -p tsconfig.lib.json",
+    "build:playground": "tsc --noEmit && vite build --outDir dist-playground",
+    "build": "npm run build:lib",
+    "prepack": "npm run build:lib",
+    "preview": "vite preview --outDir dist-playground",
+    "serve": "node scripts/serve.mjs"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^6.0.0"
+  }
+}
