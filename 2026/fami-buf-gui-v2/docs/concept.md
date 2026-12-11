@@ -23,8 +23,9 @@
 
 ### ③ 宣言的初期構築 × オブジェクト指向の動的更新
 - 初期画面レイアウトは `FamiCommander.mount([...])` へ型安全なツリー定義（`FrameDef`, `TextDef`, `MenuDef`, `IconButtonDef`, `SliderDef`, `CheckboxDef`, カスタムノード `nodeof`）を渡して宣言的に構築します。
-- 動的な表示更新は以下の 2 通りをシームレスに併用できます：
-  - **リアクティブバインディング（`Bindable<T>`）**: `text: () => ...` や `visible: () => ...` のようにゲッター関数を渡しておき、`commander.update()` 時に自動同期する。
+- 動的な表示更新は以下の方法をシームレスに併用でき、いずれもマイクロタスクによる一括更新予約（`scheduleUpdate`）によって明示的な `commander.update()` 呼び出しなしで自動反映されます（即時同期実行したい場合は `commander.update()` を直接呼ぶことも可能です）：
+  - **状態オブジェクト（`commander.state(init)` / `UiState<T>`）**: `hp()` で現在値を参照し、`hp.set(val)` または `hp.update(prev => ...)` で更新すると、値が変化したときのみ自動で再描画が予約される。`Bindable<T>` プロパティへそのまま直接渡すことも、算出関数内で呼び出すことも可能。
+  - **リアクティブバインディング（`Bindable<T>`）**: `text: () => ...` や `visible: () => ...` のようにゲッター関数を渡しておき、更新時に自動同期する。
   - **直接メソッド操作**: `mount()` の戻り値（`id` 付きノードの型付きマップ）から `setText()`, `setPosition()`, `setVisible()` 等を呼び出す。
 - UI ツリー側でも `isDirty` フラグと移動前矩形（`prevBounds`）の背景復元・AABB 交差判定（`intersects`）を行い、**変更のあったノードとそれに重なる領域のみ**を再描画します。
 
@@ -32,6 +33,7 @@
 - ポップアップやサブメニューは `pushLayer()` / `popLayer()` / `clearLayers()` でスタック管理できます。
 - モーダルレイヤー表示中は、背後のフォーカス状態を自動スナップショット保存し、ポインターのヒットテストやキーボード入力を最上位レイヤーへスコープ限定します。
 - クリックおよび `Tab` / `Shift+Tab` によるフォーカス移動に対応し、キーボード（矢印キー / Enter / Space / Esc）とマウス（ピクセル精度のドラッグ追従を含む）の両方で一貫した操作性を提供します。
+- `COLOR.TRANSPARENT` および `renderer.registerColor(baseColor, alpha)` / `ctx.registerColor(baseColor, alpha)` により、完全透明背景や任意の不透明度を持つ半透明ウィンドウをゲーム画面 Canvas の上へオーバーレイ表示できます（`ctx.registerColor` で登録した色はノード破棄・レイヤー閉鎖時に自動解放されます）。
 
 ### ⑤ ランタイム依存ゼロ＆クリーンなパッケージ分離
 - ライブラリ本体（`src/lib/`）は外部ランタイム依存を持たず、プレイグラウンド（`src/playground/`）から完全に独立しています。
@@ -65,8 +67,8 @@ flowchart TD
 
 | レイヤー | パス | 役割 |
 | --- | --- | --- |
-| 共通定義 | `src/lib/common/` | 64色パレット（`NES_PALETTE_RGBA`, `COLOR`）、座標・統計・`Bindable<T>` 型定義 |
+| 共通定義 | `src/lib/common/` | 64色パレット（`NES_PALETTE_RGBA`, `COLOR`）、座標・統計・`Bindable<T>`・`UiState<T>` 型定義 |
 | 低レベル描画 | `src/lib/renderer/` | `FrameBufferRenderer`、9スライス枠パターン（`FRAME_PRESETS`）、`FontGlyphCache` |
-| UI コマンダー | `src/lib/commander/` | `FamiCommander`、`WindowStack`、各種組み込み `UiNode` 実装 |
+| UI コマンダー | `src/lib/commander/` | `FamiCommander`、各種組み込み `UiNode` 実装 |
 | 公開エントリ | `src/lib/index.ts` | npm パッケージとしての公開 API バレルエクスポート |
-| プレイグラウンド | `src/playground/` | RPG メニューデモ、UI コンポーネント、カスタム要素、各種テスト、描画ベンチマーク |
+| プレイグラウンド | `src/playground/` | RPG メニューデモ、オーバーレイデモ、UI コンポーネント、カスタム要素、各種テスト、描画ベンチマーク |

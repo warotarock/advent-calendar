@@ -7,63 +7,80 @@ import { UiNode } from './ui-node';
 
 export class FrameNode extends UiNode {
   public pattern: FramePattern;
-  public fgColor: number;
-  public bgColor: number | null;
+  public color: number;
+  public background: number | null;
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
-    wBlocks: number,
-    hBlocks: number,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
     pattern: FramePattern = FRAME_PRESETS.rounded,
-    fgColor = COLOR.WHITE,
-    bgColor: number | null = COLOR.BLACK
+    color = COLOR.WHITE,
+    background: number | null = COLOR.BLACK
   ) {
-    super(id, relBx, relBy, wBlocks, hBlocks);
+    super(id, x, y, width, height);
     this.pattern = pattern;
-    this.fgColor = fgColor;
-    this.bgColor = bgColor;
+    this.color = color;
+    this.background = background;
   }
 
   setPattern(pattern: FramePattern): this {
     if (this.pattern !== pattern) {
+      this.onRequestClear?.(this.getAbsoluteBounds(), this.parent);
       this.pattern = pattern;
       this.markDirty();
     }
     return this;
   }
 
-  setColors(fgColor: number, bgColor?: number | null): this {
-    const nextBg = bgColor === undefined ? this.bgColor : bgColor;
-    if (this.fgColor !== fgColor || this.bgColor !== nextBg) {
-      this.fgColor = fgColor;
-      this.bgColor = nextBg;
+  setColors(color: number, background?: number | null): this {
+    const nextBg = background === undefined ? this.background : background;
+    if (this.color !== color || this.background !== nextBg) {
+      this.color = color;
+      this.background = nextBg;
       this.markDirty();
     }
     return this;
   }
 
   render(renderer: FrameBufferRenderer, _fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
-    const w = this.wBlocks;
-    const h = this.hBlocks;
+    const { x, y } = this.getAbsolutePos();
+    const w = this.width;
+    const h = this.height;
     const p = this.pattern;
 
     for (let dy = 0; dy < h; dy++) {
       for (let dx = 0; dx < w; dx++) {
         let pattern: number[];
-        if (dy === 0 && dx === 0) pattern = p.topLeft;
-        else if (dy === 0 && dx === w - 1) pattern = p.topRight;
-        else if (dy === h - 1 && dx === 0) pattern = p.bottomLeft;
-        else if (dy === h - 1 && dx === w - 1) pattern = p.bottomRight;
-        else if (dy === 0) pattern = p.top;
+        let bgMask: readonly number[] | undefined;
+        if (dy === 0 && dx === 0) {
+          pattern = p.topLeft;
+          bgMask = p.bgMasks?.topLeft;
+        } else if (dy === 0 && dx === w - 1) {
+          pattern = p.topRight;
+          bgMask = p.bgMasks?.topRight;
+        } else if (dy === h - 1 && dx === 0) {
+          pattern = p.bottomLeft;
+          bgMask = p.bgMasks?.bottomLeft;
+        } else if (dy === h - 1 && dx === w - 1) {
+          pattern = p.bottomRight;
+          bgMask = p.bgMasks?.bottomRight;
+        } else if (dy === 0) pattern = p.top;
         else if (dy === h - 1) pattern = p.bottom;
         else if (dx === 0) pattern = p.left;
         else if (dx === w - 1) pattern = p.right;
         else pattern = p.center;
 
-        renderer.blit8x8Pattern(absBx + dx, absBy + dy, pattern, this.fgColor, this.bgColor);
+        renderer.blit8x8Pattern(
+          x + dx,
+          y + dy,
+          pattern,
+          this.color,
+          this.background,
+          bgMask
+        );
       }
     }
   }

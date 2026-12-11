@@ -2,10 +2,14 @@ import type { FrameBufferRenderer } from '../../renderer/frame-buffer-renderer';
 import { FontGlyphCache } from '../../renderer/font-glyph-cache';
 
 export interface NodeBounds {
-  bx: number;
-  by: number;
-  wBlocks: number;
-  hBlocks: number;
+  /** 絶対X座標（8x8ブロック単位） */
+  x: number;
+  /** 絶対Y座標（8x8ブロック単位） */
+  y: number;
+  /** 幅（8x8ブロック単位） */
+  width: number;
+  /** 高さ（8x8ブロック単位） */
+  height: number;
 }
 
 /**
@@ -15,6 +19,8 @@ export interface NodeContext<T extends UiNode = UiNode> {
   readonly node: T;
   /** 指定間隔（ms、0以下で毎フレーム）で実行されるTickerを登録する（ノード破棄時に自動解除） */
   addTicker: (intervalMs: number, callback: (dt: number) => void) => () => void;
+  /** ベース色に任意の不透明度（0.0〜1.0）を適用したカスタム色を登録する（ノード破棄・レイヤー閉鎖時に自動解除） */
+  registerColor: (baseColor: number, alpha?: number) => number;
   /** ノード破棄時に実行されるクリーンアップ処理を登録する */
   onDispose: (cleanup: () => void) => void;
 }
@@ -24,10 +30,10 @@ export interface NodeContext<T extends UiNode = UiNode> {
  */
 export function intersects(a: NodeBounds, b: NodeBounds): boolean {
   return !(
-    a.bx + a.wBlocks <= b.bx ||
-    b.bx + b.wBlocks <= a.bx ||
-    a.by + a.hBlocks <= b.by ||
-    b.by + b.hBlocks <= a.by
+    a.x + a.width <= b.x ||
+    b.x + b.width <= a.x ||
+    a.y + a.height <= b.y ||
+    b.y + b.height <= a.y
   );
 }
 
@@ -98,10 +104,14 @@ export function render16x16Icon(
 
 export abstract class UiNode {
   public id: string;
-  public relBx: number;
-  public relBy: number;
-  public wBlocks: number;
-  public hBlocks: number;
+  /** 親ノードからの相対X座標（8x8ブロック単位） */
+  public x: number;
+  /** 親ノードからの相対Y座標（8x8ブロック単位） */
+  public y: number;
+  /** 幅（8x8ブロック単位） */
+  public width: number;
+  /** 高さ（8x8ブロック単位） */
+  public height: number;
   public visible: boolean = true;
   public focused: boolean = false;
   public parent: UiNode | null = null;
@@ -111,39 +121,40 @@ export abstract class UiNode {
   // 移動・サイズ変更前の古い絶対矩形（背景復元用）
   public prevBounds: NodeBounds | null = null;
 
-  // コマンダーへの消去領域リクエストコールバック
+  // コマンダーへの消去領域リクエストおよび変更通知コールバック
   public onRequestClear?: (bounds: NodeBounds, targetParent: UiNode | null) => void;
+  public onDirty?: () => void;
 
   // 宣言的イベントハンドラ
   public onClick?: () => void;
   public onCancel?: () => void;
 
-  constructor(id: string, relBx: number, relBy: number, wBlocks: number, hBlocks: number) {
+  constructor(id: string, x: number, y: number, width: number, height: number) {
     this.id = id;
-    this.relBx = relBx;
-    this.relBy = relBy;
-    this.wBlocks = wBlocks;
-    this.hBlocks = hBlocks;
+    this.x = x;
+    this.y = y;
+    this.width = width;
+    this.height = height;
   }
 
-  getAbsolutePos(): { absBx: number; absBy: number } {
+  getAbsolutePos(): { x: number; y: number } {
     if (!this.parent) {
-      return { absBx: this.relBx, absBy: this.relBy };
+      return { x: this.x, y: this.y };
     }
     const parentPos = this.parent.getAbsolutePos();
     return {
-      absBx: parentPos.absBx + this.relBx,
-      absBy: parentPos.absBy + this.relBy,
+      x: parentPos.x + this.x,
+      y: parentPos.y + this.y,
     };
   }
 
   getAbsoluteBounds(): NodeBounds {
-    const { absBx, absBy } = this.getAbsolutePos();
+    const { x, y } = this.getAbsolutePos();
     return {
-      bx: absBx,
-      by: absBy,
-      wBlocks: this.wBlocks,
-      hBlocks: this.hBlocks,
+      x,
+      y,
+      width: this.width,
+      height: this.height,
     };
   }
 
@@ -153,7 +164,7 @@ export abstract class UiNode {
   containsBlock(bx: number, by: number): boolean {
     if (!this.visible) return false;
     const b = this.getAbsoluteBounds();
-    return bx >= b.bx && bx < b.bx + b.wBlocks && by >= b.by && by < b.by + b.hBlocks;
+    return bx >= b.x && bx < b.x + b.width && by >= b.y && by < b.y + b.height;
   }
 
   setVisible(visible: boolean): this {
@@ -175,12 +186,32 @@ export abstract class UiNode {
     return this;
   }
 
+  private propagateCallbacks(target: UiNode): void {
+    if (this.onRequestClear) {
+      target.onRequestClear = this.onRequestClear;
+    }
+    if (this.onDirty) {
+      target.onDirty = this.onDirty;
+    }
+    for (const grandChild of target.children) {
+      this.propagateCallbacks(grandChild);
+    }
+  }
+
+  private clearCallbacks(target: UiNode): void {
+    target.onRequestClear = undefined;
+    target.onDirty = undefined;
+    for (const grandChild of target.children) {
+      this.clearCallbacks(grandChild);
+    }
+  }
+
   addChild(child: UiNode): this {
     if (child.parent) {
       child.parent.removeChild(child);
     }
     child.parent = this;
-    child.onRequestClear = this.onRequestClear;
+    this.propagateCallbacks(child);
     this.children.push(child);
     child.markDirty();
     this.markDirty();
@@ -195,6 +226,7 @@ export abstract class UiNode {
       }
       this.children.splice(idx, 1);
       child.parent = null;
+      this.clearCallbacks(child);
       child.markDirty();
       this.markDirty();
       return true;
@@ -202,21 +234,21 @@ export abstract class UiNode {
     return false;
   }
 
-  setPosition(relBx: number, relBy: number): this {
-    if (this.relBx !== relBx || this.relBy !== relBy) {
+  setPosition(x: number, y: number): this {
+    if (this.x !== x || this.y !== y) {
       this.recordPrevBounds();
-      this.relBx = relBx;
-      this.relBy = relBy;
+      this.x = x;
+      this.y = y;
       this.markDirty();
     }
     return this;
   }
 
-  setSize(wBlocks: number, hBlocks: number): this {
-    if (this.wBlocks !== wBlocks || this.hBlocks !== hBlocks) {
+  setSize(width: number, height: number): this {
+    if (this.width !== width || this.height !== height) {
       this.recordPrevBounds();
-      this.wBlocks = wBlocks;
-      this.hBlocks = hBlocks;
+      this.width = width;
+      this.height = height;
       this.markDirty();
     }
     return this;
@@ -224,6 +256,7 @@ export abstract class UiNode {
 
   markDirty(): void {
     this.isDirty = true;
+    this.onDirty?.();
     for (const child of this.children) {
       child.markDirty();
     }
@@ -234,6 +267,7 @@ export abstract class UiNode {
 
   markSelfDirty(): void {
     this.isDirty = true;
+    this.onDirty?.();
   }
 
   protected recordPrevBounds(): void {

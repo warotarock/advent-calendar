@@ -23,4 +23,14 @@ export const COLOR: Record<string, number> = {
   YELLOW: 0x28,
   BROWN: 0x17,
   ORANGE: 0x27,
+  TRANSPARENT: 0xfe,
 };
+
+/**
+ * リトルエンディアン RGBA (0xAABBGGRR) のアルファバイトを 0.0〜1.0 で差し替える
+ */
+export function applyAlphaToRgba(rgba: number, alpha: number): number {
+  const clamped = Math.max(0, Math.min(1, alpha));
+  const a = Math.round(clamped * 255) & 0xff;
+  return ((rgba & 0x00ffffff) | (a << 24)) >>> 0;
+}

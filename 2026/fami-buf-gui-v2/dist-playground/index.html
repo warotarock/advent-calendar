@@ -2,23 +2,27 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>ファミ 8x8 ダーティブロック バッファ レンダラー</title>
-  <style>body{color:#e0e0e0;background-color:#121212;flex-direction:column;align-items:center;margin:0;padding:20px;font-family:monospace;display:flex}h1{letter-spacing:.05em;margin:0 0 12px;font-size:1.3rem}#page-tabs{gap:10px;margin-bottom:16px;display:flex}.tab-btn{color:#bbb;cursor:pointer;background:#2b2b2b;border:1px solid #444;border-radius:6px;padding:8px 20px;font-family:inherit;font-weight:700;transition:background .15s,color .15s}.tab-btn:hover{color:#fff;background:#383838}.tab-btn.active{color:#fff;background:#2563eb;border-color:#3b82f6}#container{background:#1e1e1e;border-radius:8px;gap:24px;padding:20px;display:flex;box-shadow:0 8px 24px #0009}canvas{image-rendering:pixelated;cursor:pointer;background:#000;border:2px solid #333;outline:none;width:512px;height:480px}#sidebar{flex-direction:column;gap:14px;width:290px;display:flex}.panel{background:#252525;border:1px solid #3a3a3a;border-radius:6px;flex-direction:column;gap:8px;padding:12px;display:flex}.hidden{display:none!important}label{color:#aaa;font-size:.85rem}textarea,select{color:#fff;resize:vertical;background:#181818;border:1px solid #444;border-radius:4px;padding:6px 8px;font-family:inherit}textarea{min-height:80px;line-height:1.4}button.action-btn{color:#fff;cursor:pointer;background:#2563eb;border:none;border-radius:4px;padding:8px 12px;font-family:inherit;font-weight:700}button.action-btn:hover:not(:disabled){background:#1d4ed8}button.action-btn:disabled{opacity:.45;cursor:not-allowed}button.action-btn.secondary{background:#3f3f46}button.action-btn.secondary:hover:not(:disabled){background:#52525b}.bench-btn-row{gap:8px;display:flex}.bench-btn-row button{flex:1}.bench-check-list{color:#e2e8f0;flex-direction:column;gap:4px;font-size:.82rem;display:flex}.bench-check-list label{color:#e2e8f0;cursor:pointer;align-items:center;gap:6px;display:flex}#bench-progress{color:#93c5fd;word-break:break-all;min-height:1.4em;font-size:.8rem}#bench-results-panel{box-sizing:border-box;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:8px;width:826px;max-width:calc(100vw - 40px);margin-top:16px;padding:16px 20px;box-shadow:0 8px 24px #00000073}#bench-results-panel h2{color:#f8fafc;margin:0 0 10px;font-size:1rem}.bench-table{border-collapse:collapse;width:100%;font-size:.82rem}.bench-table th,.bench-table td{text-align:left;border-bottom:1px solid #333;padding:6px 8px}.bench-table th{color:#94a3b8;background:#252525;font-weight:700}.bench-table th.num,.bench-table td.num{text-align:right;font-variant-numeric:tabular-nums}.bench-table tr.bench-cat-row td{color:#93c5fd;background:#262c3a;padding-top:8px;font-weight:700}.bench-fast{color:#4ade80;font-weight:700}.bench-slow{color:#f87171}#bench-empty-msg{color:#94a3b8;margin:12px 0 4px;font-size:.85rem}.guide-list{color:#cbd5e1;margin:0;padding-left:18px;font-size:.83rem;line-height:1.7}#stats{color:#7dd3fc;font-size:.85rem;line-height:1.8}</style>
-  <script type="module" crossorigin src="/assets/index-CY_pdw9H.js"></script>
+  <title>ざ ふぁみ ばふ ぐい エンジン DEMO</title>
+  <style>body{color:#e0e0e0;background-color:#121212;flex-direction:column;align-items:center;margin:0;padding:20px;font-family:monospace;display:flex}h1{letter-spacing:.05em;margin:0 0 12px;font-size:1.3rem}#page-tabs{gap:10px;margin-bottom:16px;display:flex}.tab-btn{color:#bbb;cursor:pointer;background:#2b2b2b;border:1px solid #444;border-radius:6px;padding:8px 20px;font-family:inherit;font-weight:700;transition:background .15s,color .15s}.tab-btn:hover{color:#fff;background:#383838}.tab-btn.active{color:#fff;background:#2563eb;border-color:#3b82f6}#container{background:#1e1e1e;border-radius:8px;gap:24px;padding:20px;display:flex;box-shadow:0 8px 24px #0009}#canvas-stage{flex-shrink:0;width:512px;height:480px;position:relative}#canvas-stage canvas{image-rendering:pixelated;box-sizing:border-box;border:2px solid #333;width:512px;height:480px;position:absolute;top:0;left:0}#bg-canvas{pointer-events:none;background:#000}#screen-canvas{cursor:pointer;background:#000;outline:none}#screen-canvas.transparent-bg{background:0 0}#sidebar{flex-direction:column;gap:14px;width:290px;display:flex}.panel{background:#252525;border:1px solid #3a3a3a;border-radius:6px;flex-direction:column;gap:8px;padding:12px;display:flex}.hidden{display:none!important}label{color:#aaa;font-size:.85rem}textarea,select{color:#fff;resize:vertical;background:#181818;border:1px solid #444;border-radius:4px;padding:6px 8px;font-family:inherit}textarea{min-height:80px;line-height:1.4}button.action-btn{color:#fff;cursor:pointer;background:#2563eb;border:none;border-radius:4px;padding:8px 12px;font-family:inherit;font-weight:700}button.action-btn:hover:not(:disabled){background:#1d4ed8}button.action-btn:disabled{opacity:.45;cursor:not-allowed}button.action-btn.secondary{background:#3f3f46}button.action-btn.secondary:hover:not(:disabled){background:#52525b}.bench-btn-row{gap:8px;display:flex}.bench-btn-row button{flex:1}.bench-check-list{color:#e2e8f0;flex-direction:column;gap:4px;font-size:.82rem;display:flex}.bench-check-list label{color:#e2e8f0;cursor:pointer;align-items:center;gap:6px;display:flex}#bench-progress{color:#93c5fd;word-break:break-all;min-height:1.4em;font-size:.8rem}#bench-results-panel{box-sizing:border-box;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:8px;width:826px;max-width:calc(100vw - 40px);margin-top:16px;padding:16px 20px;box-shadow:0 8px 24px #00000073}#bench-results-panel h2{color:#f8fafc;margin:0 0 10px;font-size:1rem}.bench-table{border-collapse:collapse;width:100%;font-size:.82rem}.bench-table th,.bench-table td{text-align:left;border-bottom:1px solid #333;padding:6px 8px}.bench-table th{color:#94a3b8;background:#252525;font-weight:700}.bench-table th.num,.bench-table td.num{text-align:right;font-variant-numeric:tabular-nums}.bench-table tr.bench-cat-row td{color:#93c5fd;background:#262c3a;padding-top:8px;font-weight:700}.bench-fast{color:#4ade80;font-weight:700}.bench-slow{color:#f87171}#bench-empty-msg{color:#94a3b8;margin:12px 0 4px;font-size:.85rem}.guide-list{color:#cbd5e1;margin:0;padding-left:18px;font-size:.83rem;line-height:1.7}#stats{color:#7dd3fc;font-size:.85rem;line-height:1.8}</style>
+  <script type="module" crossorigin src="/assets/index-BS-Z37Hk.js"></script>
 </head>
 <body>
-  <h1>Fami 8x8 Dirty Buffer Engine</h1>
+  <h1>The Fami-Buf-GUI Engine DEMO</h1>
 
   <div id="page-tabs">
     <button id="tab-demo" class="tab-btn active">RPGメニューデモ</button>
-    <button id="tab-components" class="tab-btn">UIコンポーネント</button>
+    <button id="tab-components" class="tab-btn">ビルトインUI</button>
     <button id="tab-custom" class="tab-btn">カスタム要素</button>
-    <button id="tab-test" class="tab-btn">その他テスト</button>
+    <button id="tab-overlay" class="tab-btn">オーバーレイ</button>
     <button id="tab-bench" class="tab-btn">ベンチマーク</button>
+    <button id="tab-test" class="tab-btn">その他テスト</button>
   </div>
 
   <div id="container">
-    <canvas id="screen-canvas" tabindex="0"></canvas>
+    <div id="canvas-stage">
+      <canvas id="bg-canvas" class="hidden"></canvas>
+      <canvas id="screen-canvas" tabindex="0"></canvas>
+    </div>
     <div id="sidebar">
       <!-- デモ画面専用パネル -->
       <div id="demo-controls" class="panel">
@@ -30,9 +34,19 @@
         </ul>
       </div>
 
-      <!-- コンポーネントテスト専用パネル -->
+      <!-- オーバーレイデモ専用パネル -->
+      <div id="overlay-controls" class="panel hidden">
+        <strong>操作方法（オーバーレイ）</strong>
+        <ul class="guide-list">
+          <li><strong>背景透過:</strong> <code>COLOR.TRANSPARENT</code> 上に半透明ウィンドウを合成</li>
+          <li><strong>スライダー:</strong> <code>updateColorAlpha()</code> で不透明度をリアルタイム調整</li>
+          <li><strong>ポップアップ:</strong> <code>ctx.registerColor()</code> で開閉時に色スロット自動解放</li>
+        </ul>
+      </div>
+
+      <!-- ビルトイン UI専用パネル -->
       <div id="components-controls" class="panel hidden">
-        <strong>操作方法（コンポーネント）</strong>
+        <strong>操作方法（ビルトイン UI）</strong>
         <ul class="guide-list">
           <li><strong>フォーカス移動:</strong> クリック / Tab / Shift+Tab</li>
           <li><strong>ボタン:</strong> 左クリック / Enter / Space</li>
@@ -74,8 +88,7 @@
         <div class="panel">
           <strong>リアルタイム複数行テキスト入力</strong>
           <label for="text-input">入力すると即座に反映されます:</label>
-          <textarea id="text-input">勇者は伝説の剣を手に入れた！
-まばゆい光があたりをつつみこむ。</textarea>
+          <textarea id="text-input">勇者は伝説の剣を手に入れた。まばゆい光があたりをつつみこむ！</textarea>
         </div>
 
         <div class="panel">

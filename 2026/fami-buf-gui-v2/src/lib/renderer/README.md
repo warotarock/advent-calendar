@@ -4,8 +4,8 @@
 
 | パス | 概要 |
 | ---- | ---- |
-| [frame-buffer-renderer.ts](./frame-buffer-renderer.ts) | 8×8ブロック単位の差分判定およびピクセル出力を行うフレームバッファ。 |
-| [frame-patterns.ts](./frame-patterns.ts) | ウィンドウ枠を構成する9スライス用の8×8ビットパターン定義。 |
+| [frame-buffer-renderer.ts](./frame-buffer-renderer.ts) | 8×8ブロック単位の差分判定、カスタム半透明パレット登録、およびピクセル出力を行うフレームバッファ。 |
+| [frame-patterns.ts](./frame-patterns.ts) | ウィンドウ枠を構成する9スライス用の8×8ビットパターンおよび角丸透過用背景マスク定義。 |
 | [font-glyph-cache.ts](./font-glyph-cache.ts) | 英数8×16・日本語16×16の事前キャッシュおよび動的ラスタライズ管理。 |
 
 ## 概要

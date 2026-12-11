@@ -1,6 +1,7 @@
 import { FrameBufferRenderer, type DirtyStats } from '../lib';
 import type { PlaygroundPage } from './pages/page-interface';
 import { RpgDemoPage } from './pages/rpg-demo-page';
+import { OverlayDemoPage } from './pages/overlay-demo-page';
 import { ComponentsPage } from './pages/components-page';
 import { CustomPage } from './pages/custom-page';
 import { TestPage } from './pages/test-page';
@@ -19,12 +20,15 @@ window.addEventListener('DOMContentLoaded', () => {
 
   const renderer = new FrameBufferRenderer(ctx, 256, 240);
 
+  const bgCanvas = document.getElementById('bg-canvas') as HTMLCanvasElement | null;
   const tabDemoBtn = document.getElementById('tab-demo');
+  const tabOverlayBtn = document.getElementById('tab-overlay');
   const tabComponentsBtn = document.getElementById('tab-components');
   const tabCustomBtn = document.getElementById('tab-custom');
   const tabTestBtn = document.getElementById('tab-test');
   const tabBenchBtn = document.getElementById('tab-bench');
   const demoControls = document.getElementById('demo-controls');
+  const overlayControls = document.getElementById('overlay-controls');
   const componentsControls = document.getElementById('components-controls');
   const customControls = document.getElementById('custom-controls');
   const testControls = document.getElementById('test-controls');
@@ -37,8 +41,8 @@ window.addEventListener('DOMContentLoaded', () => {
   let showGrid = true;
   let showHighlight = false;
 
-  type PageName = 'demo' | 'components' | 'custom' | 'test' | 'bench';
-  const VALID_PAGES: readonly PageName[] = ['demo', 'components', 'custom', 'test', 'bench'];
+  type PageName = 'demo' | 'overlay' | 'components' | 'custom' | 'test' | 'bench';
+  const VALID_PAGES: readonly PageName[] = ['demo', 'overlay', 'components', 'custom', 'test', 'bench'];
 
   function resolvePageFromUrl(): PageName {
     const hash = window.location.hash.replace(/^#\/?/, '') as PageName;
@@ -61,19 +65,27 @@ window.addEventListener('DOMContentLoaded', () => {
       window.location.hash = `#${pageName}`;
     }
     tabDemoBtn?.classList.toggle('active', pageName === 'demo');
+    tabOverlayBtn?.classList.toggle('active', pageName === 'overlay');
     tabComponentsBtn?.classList.toggle('active', pageName === 'components');
     tabCustomBtn?.classList.toggle('active', pageName === 'custom');
     tabTestBtn?.classList.toggle('active', pageName === 'test');
     tabBenchBtn?.classList.toggle('active', pageName === 'bench');
     demoControls?.classList.toggle('hidden', pageName !== 'demo');
+    overlayControls?.classList.toggle('hidden', pageName !== 'overlay');
     componentsControls?.classList.toggle('hidden', pageName !== 'components');
     customControls?.classList.toggle('hidden', pageName !== 'custom');
     testControls?.classList.toggle('hidden', pageName !== 'test');
     benchControls?.classList.toggle('hidden', pageName !== 'bench');
     benchResultsPanel?.classList.toggle('hidden', pageName !== 'bench');
 
+    const isOverlay = pageName === 'overlay';
+    bgCanvas?.classList.toggle('hidden', !isOverlay);
+    canvas?.classList.toggle('transparent-bg', isOverlay);
+
     if (pageName === 'demo') {
       activePage = new RpgDemoPage();
+    } else if (pageName === 'overlay') {
+      activePage = new OverlayDemoPage();
     } else if (pageName === 'components') {
       activePage = new ComponentsPage();
     } else if (pageName === 'custom') {
@@ -90,6 +102,10 @@ window.addEventListener('DOMContentLoaded', () => {
 
   tabDemoBtn?.addEventListener('click', () => {
     if (activePageName !== 'demo') switchPage('demo');
+  });
+
+  tabOverlayBtn?.addEventListener('click', () => {
+    if (activePageName !== 'overlay') switchPage('overlay');
   });
 
   tabComponentsBtn?.addEventListener('click', () => {

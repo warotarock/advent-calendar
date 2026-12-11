@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <title>ファミ 8x8 ダーティブロック バッファ レンダラー</title>
+  <title>ざ ふぁみ ばふ ぐい エンジン DEMO</title>
   <style>
     body {
       background-color: #121212;
@@ -52,14 +52,33 @@
       border-radius: 8px;
       box-shadow: 0 8px 24px rgba(0,0,0,0.6);
     }
-    canvas {
+    #canvas-stage {
+      position: relative;
+      width: 512px;
+      height: 480px;
+      flex-shrink: 0;
+    }
+    #canvas-stage canvas {
+      position: absolute;
+      top: 0;
+      left: 0;
       image-rendering: pixelated;
       width: 512px;
       height: 480px;
       border: 2px solid #333;
+      box-sizing: border-box;
+    }
+    #bg-canvas {
+      background: #000;
+      pointer-events: none;
+    }
+    #screen-canvas {
       background: #000;
       cursor: pointer;
       outline: none;
+    }
+    #screen-canvas.transparent-bg {
+      background: transparent;
     }
     #sidebar {
       width: 290px;
@@ -216,18 +235,22 @@
   </style>
 </head>
 <body>
-  <h1>Fami 8x8 Dirty Buffer Engine</h1>
+  <h1>The Fami-Buf-GUI Engine DEMO</h1>
 
   <div id="page-tabs">
     <button id="tab-demo" class="tab-btn active">RPGメニューデモ</button>
-    <button id="tab-components" class="tab-btn">UIコンポーネント</button>
+    <button id="tab-components" class="tab-btn">ビルトインUI</button>
     <button id="tab-custom" class="tab-btn">カスタム要素</button>
-    <button id="tab-test" class="tab-btn">その他テスト</button>
+    <button id="tab-overlay" class="tab-btn">オーバーレイ</button>
     <button id="tab-bench" class="tab-btn">ベンチマーク</button>
+    <button id="tab-test" class="tab-btn">その他テスト</button>
   </div>
 
   <div id="container">
-    <canvas id="screen-canvas" tabindex="0"></canvas>
+    <div id="canvas-stage">
+      <canvas id="bg-canvas" class="hidden"></canvas>
+      <canvas id="screen-canvas" tabindex="0"></canvas>
+    </div>
     <div id="sidebar">
       <!-- デモ画面専用パネル -->
       <div id="demo-controls" class="panel">
@@ -239,9 +262,19 @@
         </ul>
       </div>
 
-      <!-- コンポーネントテスト専用パネル -->
+      <!-- オーバーレイデモ専用パネル -->
+      <div id="overlay-controls" class="panel hidden">
+        <strong>操作方法（オーバーレイ）</strong>
+        <ul class="guide-list">
+          <li><strong>背景透過:</strong> <code>COLOR.TRANSPARENT</code> 上に半透明ウィンドウを合成</li>
+          <li><strong>スライダー:</strong> <code>updateColorAlpha()</code> で不透明度をリアルタイム調整</li>
+          <li><strong>ポップアップ:</strong> <code>ctx.registerColor()</code> で開閉時に色スロット自動解放</li>
+        </ul>
+      </div>
+
+      <!-- ビルトイン UI専用パネル -->
       <div id="components-controls" class="panel hidden">
-        <strong>操作方法（コンポーネント）</strong>
+        <strong>操作方法（ビルトイン UI）</strong>
         <ul class="guide-list">
           <li><strong>フォーカス移動:</strong> クリック / Tab / Shift+Tab</li>
           <li><strong>ボタン:</strong> 左クリック / Enter / Space</li>
@@ -283,8 +316,7 @@
         <div class="panel">
           <strong>リアルタイム複数行テキスト入力</strong>
           <label for="text-input">入力すると即座に反映されます:</label>
-          <textarea id="text-input">勇者は伝説の剣を手に入れた！
-まばゆい光があたりをつつみこむ。</textarea>
+          <textarea id="text-input">勇者は伝説の剣を手に入れた。まばゆい光があたりをつつみこむ！</textarea>
         </div>
 
         <div class="panel">

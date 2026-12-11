@@ -4,7 +4,6 @@ import {
   UiNode,
   COLOR,
   type FontGlyphCache,
-  type FamiCommanderOptions,
 } from '../../lib';
 import { BasePlaygroundPage } from './page-interface';
 
@@ -16,13 +15,13 @@ class GaugeNode extends UiNode {
   private barColor: number;
 
   constructor(
-    relBx: number,
-    relBy: number,
-    wBlocks: number,
+    x: number,
+    y: number,
+    width: number,
     ratio = 1,
     barColor = COLOR.BRIGHT_GREEN
   ) {
-    super('', relBx, relBy, wBlocks, 2);
+    super('', x, y, width, 2);
     this.ratio = Math.max(0, Math.min(1, ratio));
     this.barColor = barColor;
   }
@@ -39,10 +38,10 @@ class GaugeNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, _fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
-    const px = absBx * 8;
-    const py = absBy * 8;
-    const totalW = this.wBlocks * 8;
+    const { x, y } = this.getAbsolutePos();
+    const px = x * 8;
+    const py = y * 8;
+    const totalW = this.width * 8;
     const innerW = totalW - 2;
     const filledPx = Math.round(innerW * this.ratio);
 
@@ -68,12 +67,12 @@ function LabeledGauge<const Id extends string>(props: {
   valueText: () => string;
 }) {
   return [
-    { type: 'text' as const, x: props.x, y: props.y, text: props.label, fg: COLOR.WHITE },
+    { type: 'text' as const, x: props.x, y: props.y, text: props.label, color: COLOR.WHITE },
     {
       id: props.gaugeId,
       nodeof: new GaugeNode(props.x + 9, props.y, 10, props.initialRatio, props.barColor),
     },
-    { type: 'text' as const, x: props.x + 20, y: props.y, text: props.valueText, fg: COLOR.SKY_BLUE },
+    { type: 'text' as const, x: props.x + 20, y: props.y, text: props.valueText, color: COLOR.SKY_BLUE },
   ] as const;
 }
 
@@ -81,12 +80,8 @@ function LabeledGauge<const Id extends string>(props: {
  * カスタムノード（nodeof）定義と再利用のテストページ
  */
 export class CustomPage extends BasePlaygroundPage {
-  private heroHp = 100;
-  private warriorHp = 120;
-  private mageMp = 40;
-
   mount(renderer: FrameBufferRenderer): void {
-    const options: FamiCommanderOptions = {
+    this.commander = new FamiCommander(renderer,  {
       font: {
         halfWidthFont: "bold 14px 'Courier New', monospace",
         fullWidthFont: "bold 13px 'MS Gothic', 'Hiragino Sans', monospace",
@@ -94,57 +89,59 @@ export class CustomPage extends BasePlaygroundPage {
       screenBgColor: COLOR.BLACK,
       frameDefaultBgColor: COLOR.BLACK,
       defaultFgColor: COLOR.WHITE,
-    };
+    });
 
-    this.commander = new FamiCommander(renderer, options);
+    const heroHp = this.commander.state(100);
+    const warriorHp = this.commander.state(120);
+    const mageMp = this.commander.state(40);
 
     const ui = this.commander.mount([
       {
-        type: 'frame', x: 1, y: 1, w: 30, h: 4, style: 'double',
+        type: 'frame', x: 1, y: 1, width: 30, height: 4, style: 'double',
         children: [
-          { type: 'text', x: 2, y: 1, text: '  カスタム コンポーネント', fg: COLOR.YELLOW },
+          { type: 'text', x: 2, y: 1, text: '  カスタム コンポーネント', color: COLOR.YELLOW },
         ],
       },
       {
-        type: 'frame', x: 1, y: 6, w: 30, h: 12, style: 'rounded',
+        type: 'frame', x: 1, y: 6, width: 30, height: 12, style: 'rounded',
         children: [
           ...LabeledGauge({
             x: 2, y: 2, label: 'ゆうしゃ', gaugeId: 'heroGauge',
-            initialRatio: this.heroHp / 120, barColor: COLOR.BRIGHT_GREEN,
-            valueText: () => `${String(this.heroHp).padStart(3)}`,
+            initialRatio: heroHp() / 120, barColor: COLOR.BRIGHT_GREEN,
+            valueText: () => `${String(heroHp()).padStart(3)}`,
           }),
           ...LabeledGauge({
             x: 2, y: 5, label: 'せんし', gaugeId: 'warriorGauge',
-            initialRatio: this.warriorHp / 150, barColor: COLOR.BRIGHT_GREEN,
-            valueText: () => `${String(this.warriorHp).padStart(3)}`,
+            initialRatio: warriorHp() / 150, barColor: COLOR.BRIGHT_GREEN,
+            valueText: () => `${String(warriorHp()).padStart(3)}`,
           }),
           ...LabeledGauge({
             x: 2, y: 8, label: 'まほう', gaugeId: 'mageGauge',
-            initialRatio: this.mageMp / 40, barColor: COLOR.SKY_BLUE,
-            valueText: () => `${String(this.mageMp).padStart(3)}`,
+            initialRatio: mageMp() / 40, barColor: COLOR.SKY_BLUE,
+            valueText: () => `${String(mageMp()).padStart(3)}`,
           }),
         ],
       },
       {
-        type: 'frame', x: 1, y: 20, w: 30, h: 6, style: 'square',
+        type: 'frame', x: 1, y: 20, width: 30, height: 6, style: 'square',
         children: [
           {
             type: 'iconButton', x: 2, y: 2, label: 'ダメージ', icon: 'star',
-            options: { widthBlocks: 12, iconColor: COLOR.BRIGHT_RED },
-            onPress: () => {
-              this.heroHp = Math.max(0, this.heroHp - 20);
-              this.warriorHp = Math.max(0, this.warriorHp - 25);
-              this.mageMp = Math.max(0, this.mageMp - 8);
+            options: { width: 12, iconColor: COLOR.BRIGHT_RED },
+            onClick: () => {
+              heroHp.update((v) => Math.max(0, v - 20));
+              warriorHp.update((v) => Math.max(0, v - 25));
+              mageMp.update((v) => Math.max(0, v - 8));
               syncGauges();
             },
           },
           {
             type: 'iconButton', x: 16, y: 2, label: 'かいふく', icon: 'heart',
-            options: { widthBlocks: 12, iconColor: COLOR.BRIGHT_GREEN },
-            onPress: () => {
-              this.heroHp = Math.min(120, this.heroHp + 30);
-              this.warriorHp = Math.min(150, this.warriorHp + 30);
-              this.mageMp = Math.min(40, this.mageMp + 10);
+            options: { width: 12, iconColor: COLOR.BRIGHT_GREEN },
+            onClick: () => {
+              heroHp.update((v) => Math.min(120, v + 30));
+              warriorHp.update((v) => Math.min(150, v + 30));
+              mageMp.update((v) => Math.min(40, v + 10));
               syncGauges();
             },
           },
@@ -156,12 +153,11 @@ export class CustomPage extends BasePlaygroundPage {
       hp <= max * 0.3 ? COLOR.BRIGHT_RED : hp <= max * 0.6 ? COLOR.YELLOW : COLOR.BRIGHT_GREEN;
 
     const syncGauges = () => {
-      ui.heroGauge.setRatio(this.heroHp / 120, hpColor(this.heroHp, 120));
-      ui.warriorGauge.setRatio(this.warriorHp / 150, hpColor(this.warriorHp, 150));
-      ui.mageGauge.setRatio(this.mageMp / 40, COLOR.SKY_BLUE);
+      ui.heroGauge.setRatio(heroHp() / 120, hpColor(heroHp(), 120));
+      ui.warriorGauge.setRatio(warriorHp() / 150, hpColor(warriorHp(), 150));
+      ui.mageGauge.setRatio(mageMp() / 40, COLOR.SKY_BLUE);
     };
 
     this.commander.clearScreen(COLOR.BLACK);
-    this.commander.update();
   }
 }

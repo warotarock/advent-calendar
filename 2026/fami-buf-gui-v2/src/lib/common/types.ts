@@ -39,3 +39,15 @@ export interface PointerBlockEvent {
  * 値またはリアクティブなゲッター関数を受け取るための型
  */
 export type Bindable<T> = T | (() => T);
+
+/**
+ * 関数呼び出しで現在値を取得し、変更時に再描画を自動予約する状態オブジェクト
+ */
+export interface UiState<T> {
+  /** 現在の値を取得する */
+  (): T;
+  /** 新しい値を設定し、値が変化した場合は再描画を予約する */
+  set(nextValue: T): void;
+  /** 現在値を受け取る更新関数で新しい値を算出し、変化した場合は再描画を予約する */
+  update(updater: (prev: T) => T): void;
+}

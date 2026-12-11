@@ -5,32 +5,32 @@ import { UiNode } from './ui-node';
 
 export class TextNode extends UiNode {
   public text: string;
-  public fgColor: number;
-  public bgColor: number | null;
-  public maxWidthBlocks?: number;
-  public maxHeightBlocks?: number;
-  public lineSpacingBlocks: number;
+  public color: number;
+  public background: number | null;
+  public maxWidth?: number;
+  public maxHeight?: number;
+  public lineHeight: number;
   public customFont?: { half?: string; full?: string };
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
+    x: number,
+    y: number,
     text: string,
-    fgColor = COLOR.WHITE,
-    bgColor: number | null = null,
-    maxWidthBlocks?: number,
-    maxHeightBlocks?: number,
-    lineSpacingBlocks = 2,
+    color = COLOR.WHITE,
+    background: number | null = null,
+    maxWidth?: number,
+    maxHeight?: number,
+    lineHeight = 2,
     customFont?: { half?: string; full?: string }
   ) {
-    super(id, relBx, relBy, maxWidthBlocks ?? 0, 2);
+    super(id, x, y, maxWidth ?? 0, 2);
     this.text = text;
-    this.fgColor = fgColor;
-    this.bgColor = bgColor;
-    this.maxWidthBlocks = maxWidthBlocks;
-    this.maxHeightBlocks = maxHeightBlocks;
-    this.lineSpacingBlocks = lineSpacingBlocks;
+    this.color = color;
+    this.background = background;
+    this.maxWidth = maxWidth;
+    this.maxHeight = maxHeight;
+    this.lineHeight = lineHeight;
     this.customFont = customFont;
   }
 
@@ -43,30 +43,30 @@ export class TextNode extends UiNode {
     return this;
   }
 
-  setColors(fgColor: number, bgColor?: number | null): this {
-    const nextBg = bgColor === undefined ? this.bgColor : bgColor;
-    if (this.fgColor !== fgColor || this.bgColor !== nextBg) {
-      this.fgColor = fgColor;
-      this.bgColor = nextBg;
+  setColors(color: number, background?: number | null): this {
+    const nextBg = background === undefined ? this.background : background;
+    if (this.color !== color || this.background !== nextBg) {
+      this.color = color;
+      this.background = nextBg;
       this.markDirty();
     }
     return this;
   }
 
-  setMaxWidthBlocks(maxWidthBlocks?: number): this {
-    if (this.maxWidthBlocks !== maxWidthBlocks) {
+  setMaxWidth(maxWidth?: number): this {
+    if (this.maxWidth !== maxWidth) {
       this.recordPrevBounds();
-      this.maxWidthBlocks = maxWidthBlocks;
-      this.wBlocks = maxWidthBlocks ?? 0;
+      this.maxWidth = maxWidth;
+      this.width = maxWidth ?? 0;
       this.markDirty();
     }
     return this;
   }
 
-  setMaxHeightBlocks(maxHeightBlocks?: number): this {
-    if (this.maxHeightBlocks !== maxHeightBlocks) {
+  setMaxHeight(maxHeight?: number): this {
+    if (this.maxHeight !== maxHeight) {
       this.recordPrevBounds();
-      this.maxHeightBlocks = maxHeightBlocks;
+      this.maxHeight = maxHeight;
       this.markDirty();
     }
     return this;
@@ -80,21 +80,21 @@ export class TextNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
-    let curBx = absBx;
-    let curBy = absBy;
+    const { x, y } = this.getAbsolutePos();
+    let curBx = x;
+    let curBy = y;
 
-    let maxW = this.maxWidthBlocks;
-    if (maxW === undefined && this.parent && this.parent.wBlocks > 0) {
-      maxW = Math.max(1, this.parent.wBlocks - this.relBx - 1);
+    let maxW = this.maxWidth;
+    if (maxW === undefined && this.parent && this.parent.width > 0) {
+      maxW = Math.max(1, this.parent.width - this.x - 1);
     }
 
-    let maxH = this.maxHeightBlocks;
-    if (maxH === undefined && this.parent && this.parent.hBlocks > 0) {
-      maxH = Math.max(1, this.parent.hBlocks - this.relBy - 1);
+    let maxH = this.maxHeight;
+    if (maxH === undefined && this.parent && this.parent.height > 0) {
+      maxH = Math.max(1, this.parent.height - this.y - 1);
     }
 
-    const rowStartBx = absBx;
+    const rowStartBx = x;
     let maxUsedWidth = 0;
     let lines = 1;
 
@@ -102,9 +102,9 @@ export class TextNode extends UiNode {
       const char = this.text[i];
       if (char === '\n') {
         curBx = rowStartBx;
-        curBy += this.lineSpacingBlocks;
+        curBy += this.lineHeight;
         lines++;
-        if (maxH !== undefined && curBy + 2 > absBy + maxH) {
+        if (maxH !== undefined && curBy + 2 > y + maxH) {
           break;
         }
         continue;
@@ -114,14 +114,14 @@ export class TextNode extends UiNode {
 
       if (maxW !== undefined && curBx + glyph.widthBlocks > rowStartBx + maxW) {
         curBx = rowStartBx;
-        curBy += this.lineSpacingBlocks;
+        curBy += this.lineHeight;
         lines++;
-        if (maxH !== undefined && curBy + 2 > absBy + maxH) {
+        if (maxH !== undefined && curBy + 2 > y + maxH) {
           break;
         }
       }
 
-      if (maxH !== undefined && curBy + 2 > absBy + maxH) {
+      if (maxH !== undefined && curBy + 2 > y + maxH) {
         break;
       }
 
@@ -129,14 +129,14 @@ export class TextNode extends UiNode {
       for (let by = 0; by < glyph.heightBlocks; by++) {
         for (let bx = 0; bx < glyph.widthBlocks; bx++) {
           const pat = glyph.blocks[blockIdx++];
-          renderer.blit8x8Pattern(curBx + bx, curBy + by, pat, this.fgColor, this.bgColor);
+          renderer.blit8x8Pattern(curBx + bx, curBy + by, pat, this.color, this.background);
         }
       }
       curBx += glyph.widthBlocks;
       maxUsedWidth = Math.max(maxUsedWidth, curBx - rowStartBx);
     }
 
-    this.wBlocks = this.maxWidthBlocks ?? maxUsedWidth;
-    this.hBlocks = lines * this.lineSpacingBlocks;
+    this.width = this.maxWidth ?? maxUsedWidth;
+    this.height = lines * this.lineHeight;
   }
 }

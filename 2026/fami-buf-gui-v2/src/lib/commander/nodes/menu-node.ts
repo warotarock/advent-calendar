@@ -8,17 +8,17 @@ export interface MenuItem {
   id: string;
   label: string;
   disabled?: boolean;
-  fgColor?: number;
+  color?: number;
   data?: unknown;
   onSelect?: (item: MenuItem) => void;
 }
 
 export interface MenuNodeOptions {
   columns?: number;
-  columnWidthBlocks?: number;
-  rowSpacingBlocks?: number;
-  fgColor?: number;
-  bgColor?: number | null;
+  columnWidth?: number;
+  rowSpacing?: number;
+  color?: number;
+  background?: number | null;
   selectedFgColor?: number;
   disabledColor?: number;
   cursorColor?: number;
@@ -34,10 +34,10 @@ export class MenuNode extends UiNode {
   public items: MenuItem[];
   public selectedIndex: number = 0;
   public columns: number;
-  public columnWidthBlocks: number;
-  public rowSpacingBlocks: number;
-  public fgColor: number;
-  public bgColor: number | null;
+  public columnWidth: number;
+  public rowSpacing: number;
+  public color: number;
+  public background: number | null;
   public selectedFgColor: number;
   public disabledColor: number;
   public cursorColor: number;
@@ -46,18 +46,18 @@ export class MenuNode extends UiNode {
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
+    x: number,
+    y: number,
     items: readonly MenuItem[] = [],
     options: MenuNodeOptions = {}
   ) {
-    super(id, relBx, relBy, 0, 0);
+    super(id, x, y, 0, 0);
     this.items = [...items];
     this.columns = Math.max(1, options.columns ?? 1);
-    this.columnWidthBlocks = options.columnWidthBlocks ?? 10;
-    this.rowSpacingBlocks = options.rowSpacingBlocks ?? 2;
-    this.fgColor = options.fgColor ?? COLOR.WHITE;
-    this.bgColor = options.bgColor ?? null;
+    this.columnWidth = options.columnWidth ?? 10;
+    this.rowSpacing = options.rowSpacing ?? 2;
+    this.color = options.color ?? COLOR.WHITE;
+    this.background = options.background ?? null;
     this.selectedFgColor = options.selectedFgColor ?? COLOR.YELLOW;
     this.disabledColor = options.disabledColor ?? COLOR.GRAY;
     this.cursorColor = options.cursorColor ?? COLOR.BRIGHT_RED;
@@ -69,8 +69,8 @@ export class MenuNode extends UiNode {
 
   private recalculateBounds(): void {
     const rows = Math.max(1, Math.ceil(this.items.length / this.columns));
-    this.wBlocks = this.columns * this.columnWidthBlocks;
-    this.hBlocks = rows * this.rowSpacingBlocks;
+    this.width = this.columns * this.columnWidth;
+    this.height = rows * this.rowSpacing;
   }
 
   setItems(items: readonly MenuItem[]): this {
@@ -81,7 +81,7 @@ export class MenuNode extends UiNode {
           prev.id === items[i].id &&
           prev.label === items[i].label &&
           prev.disabled === items[i].disabled &&
-          prev.fgColor === items[i].fgColor
+          prev.color === items[i].color
       );
 
     this.items = [...items];
@@ -144,15 +144,15 @@ export class MenuNode extends UiNode {
     return false;
   }
 
-  getItemIndexAtBlock(absBx: number, absBy: number): number {
+  getItemIndexAtBlock(bx: number, by: number): number {
     if (!this.visible || this.items.length === 0) return -1;
-    const { absBx: originX, absBy: originY } = this.getAbsolutePos();
-    const localX = absBx - originX;
-    const localY = absBy - originY;
+    const { x: originX, y: originY } = this.getAbsolutePos();
+    const localX = bx - originX;
+    const localY = by - originY;
     if (localX < 0 || localY < 0) return -1;
 
-    const col = Math.floor(localX / this.columnWidthBlocks);
-    const row = Math.floor(localY / this.rowSpacingBlocks);
+    const col = Math.floor(localX / this.columnWidth);
+    const row = Math.floor(localY / this.rowSpacing);
     if (col < 0 || col >= this.columns) return -1;
 
     const idx = row * this.columns + col;
@@ -236,20 +236,20 @@ export class MenuNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
+    const { x, y } = this.getAbsolutePos();
     this.recalculateBounds();
 
     const clearBg =
-      this.bgColor !== null
-        ? this.bgColor
-        : this.parent instanceof FrameNode && this.parent.bgColor !== null
-        ? this.parent.bgColor
+      this.background !== null
+        ? this.background
+        : this.parent instanceof FrameNode && this.parent.background !== null
+        ? this.parent.background
         : null;
 
     if (clearBg !== null) {
-      for (let dy = 0; dy < this.hBlocks; dy++) {
-        for (let dx = 0; dx < this.wBlocks; dx++) {
-          renderer.fillBlock(absBx + dx, absBy + dy, clearBg);
+      for (let dy = 0; dy < this.height; dy++) {
+        for (let dx = 0; dx < this.width; dx++) {
+          renderer.fillBlock(x + dx, y + dy, clearBg);
         }
       }
     }
@@ -258,19 +258,19 @@ export class MenuNode extends UiNode {
       const item = this.items[i];
       const col = i % this.columns;
       const row = Math.floor(i / this.columns);
-      const itemBx = absBx + col * this.columnWidthBlocks;
-      const itemBy = absBy + row * this.rowSpacingBlocks;
+      const itemX = x + col * this.columnWidth;
+      const itemY = y + row * this.rowSpacing;
 
       const isSelected = i === this.selectedIndex;
       if (isSelected && this.focused) {
         renderSingleLine(
           renderer,
           fontCache,
-          itemBx,
-          itemBy,
+          itemX,
+          itemY,
           this.cursorChar,
           this.cursorColor,
-          this.bgColor,
+          this.background,
           1,
           this.customFont
         );
@@ -280,17 +280,17 @@ export class MenuNode extends UiNode {
         ? this.disabledColor
         : isSelected && this.focused
         ? this.selectedFgColor
-        : (item.fgColor ?? this.fgColor);
+        : (item.color ?? this.color);
 
-      const maxLabelWidth = Math.max(1, this.columnWidthBlocks - 1);
+      const maxLabelWidth = Math.max(1, this.columnWidth - 1);
       renderSingleLine(
         renderer,
         fontCache,
-        itemBx + 1,
-        itemBy,
+        itemX + 1,
+        itemY,
         item.label,
         labelColor,
-        this.bgColor,
+        this.background,
         maxLabelWidth,
         this.customFont
       );

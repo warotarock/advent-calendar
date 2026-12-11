@@ -1,6 +1,6 @@
 import type { FrameBufferRenderer } from '../renderer/frame-buffer-renderer';
 import { FontGlyphCache, type FontConfig } from '../renderer/font-glyph-cache';
-import type { Bindable } from '../common/types';
+import type { Bindable, UiState } from '../common/types';
 import {
   UiNode,
   FrameNode,
@@ -29,11 +29,11 @@ export interface FrameDef {
   id?: string;
   x: number;
   y: number;
-  w: number;
-  h: number;
+  width: number;
+  height: number;
   style?: Bindable<FrameStyle>;
-  fg?: Bindable<number>;
-  bg?: Bindable<number | null>;
+  color?: Bindable<number>;
+  background?: Bindable<number | null>;
   visible?: Bindable<boolean>;
   focused?: Bindable<boolean>;
   onClick?: () => void;
@@ -48,11 +48,11 @@ export interface TextDef {
   x: number;
   y: number;
   text: Bindable<string>;
-  fg?: Bindable<number>;
-  bg?: Bindable<number | null>;
+  color?: Bindable<number>;
+  background?: Bindable<number | null>;
   maxWidth?: number;
   maxHeight?: number;
-  lineSpacing?: number;
+  lineHeight?: number;
   visible?: Bindable<boolean>;
   focused?: Bindable<boolean>;
   onClick?: () => void;
@@ -85,7 +85,6 @@ export interface IconButtonDef {
   disabled?: Bindable<boolean>;
   focused?: Bindable<boolean>;
   visible?: Bindable<boolean>;
-  onPress?: () => void;
   onClick?: () => void;
   onCancel?: () => void;
   onMount?: (ctx: NodeContext<IconButtonNode>) => void;
@@ -241,6 +240,10 @@ export class FamiCommander {
   private activePointerNode: UiNode | null = null;
   private hoveredNode: UiNode | null = null;
   private autoIdCounter = 0;
+  private updatePending = false;
+  private microtaskQueued = false;
+  private isUpdating = false;
+  private isBuilding = false;
 
   // 消去・復元が要求された矩形領域のキュー
   private clearQueue: ClearRequest[] = [];
@@ -251,15 +254,56 @@ export class FamiCommander {
     this.fontCache = new FontGlyphCache(options.font);
   }
 
+  /**
+   * 同一イベント処理内の複数の変更をまとめ、マイクロタスクで1回だけ update() を実行するよう予約する
+   */
+  scheduleUpdate(): void {
+    if (this.isUpdating || this.isBuilding) return;
+    this.updatePending = true;
+    if (!this.microtaskQueued) {
+      this.microtaskQueued = true;
+      queueMicrotask(() => {
+        this.microtaskQueued = false;
+        if (this.updatePending) {
+          this.update();
+        }
+      });
+    }
+  }
+
+  /**
+   * 関数呼び出しで値を参照でき、変更時に自動で再描画を予約する状態オブジェクトを生成する
+   */
+  state<T>(initialValue: T): UiState<T> {
+    let current = initialValue;
+    const applyNext = (nextValue: T) => {
+      if (!Object.is(current, nextValue)) {
+        current = nextValue;
+        this.scheduleUpdate();
+      }
+    };
+
+    const getter = (() => current) as UiState<T>;
+    getter.set = (nextValue: T) => {
+      applyNext(nextValue);
+    };
+    getter.update = (updater: (prev: T) => T) => {
+      applyNext(updater(current));
+    };
+    return getter;
+  }
+
   setDefaultFont(config: FontConfig): void {
     this.fontCache.setFont(config);
     for (const node of this.nodeRegistry.values()) {
       node.markDirty();
     }
+    this.scheduleUpdate();
   }
 
   requestClear(bounds: NodeBounds, targetParent: UiNode | null): void {
     this.clearQueue.push({ bounds, targetParent });
+    this.scheduleUpdate();
   }
 
   /**
@@ -341,6 +385,7 @@ export class FamiCommander {
    * 登録されている全ノードのクリーンアップと全Tickerを破棄する
    */
   dispose(): void {
+    this.updatePending = false;
     for (const root of this.rootNodes) {
       this.unregisterSubtree(root);
     }
@@ -362,11 +407,18 @@ export class FamiCommander {
     this.dispose();
     this.autoIdCounter = 0;
 
-    for (const def of defs) {
-      const node = this.buildNode(def);
-      this.rootNodes.push(node);
-      this.baseNodes.push(node);
+    this.isBuilding = true;
+    try {
+      for (const def of defs) {
+        const node = this.buildNode(def);
+        this.rootNodes.push(node);
+        this.baseNodes.push(node);
+      }
+    } finally {
+      this.isBuilding = false;
     }
+
+    this.scheduleUpdate();
 
     const result: Record<string, UiNode> = {};
     for (const [id, node] of this.nodeRegistry.entries()) {
@@ -398,7 +450,13 @@ export class FamiCommander {
       }
     }
 
-    const rootNode = this.buildNode(def);
+    let rootNode: UiNode;
+    this.isBuilding = true;
+    try {
+      rootNode = this.buildNode(def);
+    } finally {
+      this.isBuilding = false;
+    }
     this.rootNodes.push(rootNode);
     const entry: LayerEntry = {
       rootNode,
@@ -408,6 +466,7 @@ export class FamiCommander {
     this.layerStack.push(entry);
 
     this.applyLayerFocus();
+    this.scheduleUpdate();
 
     return {
       node: rootNode,
@@ -459,9 +518,12 @@ export class FamiCommander {
     }
 
     this.applyLayerFocus();
+    this.scheduleUpdate();
   }
 
   private unregisterSubtree(node: UiNode): void {
+    node.onDirty = undefined;
+    node.onRequestClear = undefined;
     this.nodeRegistry.delete(node.id);
     this.nodeBindings.delete(node);
 
@@ -554,18 +616,18 @@ export class FamiCommander {
           : COLOR.BLACK;
 
       const initStyle = def.style !== undefined ? resolveValue(def.style) : 'rounded';
-      const initFg = def.fg !== undefined ? resolveValue(def.fg) : defaultFg;
-      const initBg = def.bg !== undefined ? resolveValue(def.bg) : defaultBg;
+      const initColor = def.color !== undefined ? resolveValue(def.color) : defaultFg;
+      const initBackground = def.background !== undefined ? resolveValue(def.background) : defaultBg;
 
       const frame = new FrameNode(
         nodeId,
         def.x,
         def.y,
-        def.w,
-        def.h,
+        def.width,
+        def.height,
         resolveFramePattern(initStyle),
-        initFg,
-        initBg
+        initColor,
+        initBackground
       );
 
       if (def.visible !== undefined) {
@@ -579,12 +641,15 @@ export class FamiCommander {
         const styleFn = def.style;
         bindings.push(() => frame.setPattern(resolveFramePattern(styleFn())));
       }
-      if ((def.fg !== undefined && isBindableFn(def.fg)) || (def.bg !== undefined && isBindableFn(def.bg))) {
-        const fgDef = def.fg;
-        const bgDef = def.bg;
+      if (
+        (def.color !== undefined && isBindableFn(def.color)) ||
+        (def.background !== undefined && isBindableFn(def.background))
+      ) {
+        const colorDef = def.color;
+        const bgDef = def.background;
         bindings.push(() =>
           frame.setColors(
-            fgDef !== undefined ? resolveValue(fgDef) : defaultFg,
+            colorDef !== undefined ? resolveValue(colorDef) : defaultFg,
             bgDef !== undefined ? resolveValue(bgDef) : defaultBg
           )
         );
@@ -603,7 +668,7 @@ export class FamiCommander {
       const initFocused = def.focused !== undefined ? resolveValue(def.focused) : def.options?.focused ?? true;
 
       const menu = new MenuNode(nodeId, def.x, def.y, initItems, {
-        fgColor: this.options.defaultFgColor ?? COLOR.WHITE,
+        color: this.options.defaultFgColor ?? COLOR.WHITE,
         ...def.options,
         focused: initFocused,
       });
@@ -627,11 +692,11 @@ export class FamiCommander {
       node = menu;
     } else if (def.type === 'iconButton') {
       const btn = new IconButtonNode(nodeId, def.x, def.y, resolveValue(def.label), {
-        fgColor: this.options.defaultFgColor ?? COLOR.WHITE,
+        color: this.options.defaultFgColor ?? COLOR.WHITE,
         ...def.options,
         icon: def.icon !== undefined ? resolveValue(def.icon) : def.options?.icon,
         disabled: def.disabled !== undefined ? resolveValue(def.disabled) : def.options?.disabled,
-        onPress: def.onPress ?? def.options?.onPress,
+        onClick: def.onClick ?? def.options?.onClick,
       });
 
       if (def.visible !== undefined) {
@@ -656,7 +721,7 @@ export class FamiCommander {
       node = btn;
     } else if (def.type === 'slider') {
       const slider = new SliderNode(nodeId, def.x, def.y, {
-        fgColor: this.options.defaultFgColor ?? COLOR.WHITE,
+        color: this.options.defaultFgColor ?? COLOR.WHITE,
         ...def.options,
         value: def.value !== undefined ? resolveValue(def.value) : def.options?.value,
         disabled: def.disabled !== undefined ? resolveValue(def.disabled) : def.options?.disabled,
@@ -681,7 +746,7 @@ export class FamiCommander {
       node = slider;
     } else if (def.type === 'checkbox') {
       const checkbox = new CheckboxNode(nodeId, def.x, def.y, resolveValue(def.label), {
-        fgColor: this.options.defaultFgColor ?? COLOR.WHITE,
+        color: this.options.defaultFgColor ?? COLOR.WHITE,
         ...def.options,
         checked: def.checked !== undefined ? resolveValue(def.checked) : def.options?.checked,
         disabled: def.disabled !== undefined ? resolveValue(def.disabled) : def.options?.disabled,
@@ -711,19 +776,19 @@ export class FamiCommander {
     } else {
       const defaultFg = this.options.defaultFgColor ?? COLOR.WHITE;
       const initText = resolveValue(def.text);
-      const initFg = def.fg !== undefined ? resolveValue(def.fg) : defaultFg;
-      const initBg = def.bg !== undefined ? resolveValue(def.bg) : null;
+      const initColor = def.color !== undefined ? resolveValue(def.color) : defaultFg;
+      const initBackground = def.background !== undefined ? resolveValue(def.background) : null;
 
       const textNode = new TextNode(
         nodeId,
         def.x,
         def.y,
         initText,
-        initFg,
-        initBg,
+        initColor,
+        initBackground,
         def.maxWidth,
         def.maxHeight,
-        def.lineSpacing ?? 2,
+        def.lineHeight ?? 2,
         def.font
       );
 
@@ -738,12 +803,15 @@ export class FamiCommander {
         const textFn = def.text;
         bindings.push(() => textNode.setText(textFn()));
       }
-      if ((def.fg !== undefined && isBindableFn(def.fg)) || (def.bg !== undefined && isBindableFn(def.bg))) {
-        const fgDef = def.fg;
-        const bgDef = def.bg;
+      if (
+        (def.color !== undefined && isBindableFn(def.color)) ||
+        (def.background !== undefined && isBindableFn(def.background))
+      ) {
+        const colorDef = def.color;
+        const bgDef = def.background;
         bindings.push(() =>
           textNode.setColors(
-            fgDef !== undefined ? resolveValue(fgDef) : defaultFg,
+            colorDef !== undefined ? resolveValue(colorDef) : defaultFg,
             bgDef !== undefined ? resolveValue(bgDef) : null
           )
         );
@@ -760,9 +828,20 @@ export class FamiCommander {
       }
     }
 
-    node.onClick = def.onClick;
+    node.onClick = def.onClick ?? node.onClick;
     node.onCancel = def.onCancel;
-    node.onRequestClear = (bounds, targetParent) => this.requestClear(bounds, targetParent);
+    const onRequestClear = (bounds: NodeBounds, targetParent: UiNode | null) =>
+      this.requestClear(bounds, targetParent);
+    const onDirty = () => this.scheduleUpdate();
+    if ('nodeof' in def) {
+      this.walkSubtree(node, (n) => {
+        n.onRequestClear = onRequestClear;
+        n.onDirty = onDirty;
+      });
+    } else {
+      node.onRequestClear = onRequestClear;
+      node.onDirty = onDirty;
+    }
 
     if (bindings.length > 0) {
       this.nodeBindings.set(node, bindings);
@@ -770,17 +849,23 @@ export class FamiCommander {
     this.nodeRegistry.set(node.id, node);
 
     // ライフサイクル onMount(ctx) の実行（クラス側・定義側の両方に対応）
+    const addCleanup = (cleanup: () => void) => {
+      let list = this.nodeCleanups.get(node);
+      if (!list) {
+        list = [];
+        this.nodeCleanups.set(node, list);
+      }
+      list.push(cleanup);
+    };
     const ctx: NodeContext<UiNode> = {
       node,
       addTicker: (intervalMs, callback) => this.registerTicker(intervalMs, callback, node),
-      onDispose: (cleanup) => {
-        let list = this.nodeCleanups.get(node);
-        if (!list) {
-          list = [];
-          this.nodeCleanups.set(node, list);
-        }
-        list.push(cleanup);
+      registerColor: (baseColor, alpha = 1) => {
+        const colorIndex = this.renderer.registerColor(baseColor, alpha);
+        addCleanup(() => this.renderer.unregisterColor(colorIndex));
+        return colorIndex;
       },
+      onDispose: addCleanup,
     };
     node.onMount?.(ctx);
     (def.onMount as ((c: NodeContext<UiNode>) => void) | undefined)?.(ctx);
@@ -1098,49 +1183,56 @@ export class FamiCommander {
   }
 
   update(): void {
-    this.syncBindings();
+    this.updatePending = false;
+    if (this.isUpdating) return;
+    this.isUpdating = true;
+    try {
+      this.syncBindings();
 
-    const collectPrevBounds = (node: UiNode) => {
-      if (node.prevBounds) {
-        this.clearQueue.push({
-          bounds: node.prevBounds,
-          targetParent: node.parent,
-        });
-        node.prevBounds = null;
-      }
-      for (const child of node.children) {
-        collectPrevBounds(child);
-      }
-    };
-    for (const root of this.rootNodes) {
-      collectPrevBounds(root);
-    }
-
-    if (this.clearQueue.length > 0) {
-      for (const req of this.clearQueue) {
-        const { bounds, targetParent } = req;
-        const eraseColor =
-          targetParent instanceof FrameNode && targetParent.bgColor !== null
-            ? targetParent.bgColor
-            : this.options.screenBgColor ?? COLOR.BLACK;
-
-        for (let dy = 0; dy < bounds.hBlocks; dy++) {
-          for (let dx = 0; dx < bounds.wBlocks; dx++) {
-            this.renderer.fillBlock(bounds.bx + dx, bounds.by + dy, eraseColor);
-          }
+      const collectPrevBounds = (node: UiNode) => {
+        if (node.prevBounds) {
+          this.clearQueue.push({
+            bounds: node.prevBounds,
+            targetParent: node.parent,
+          });
+          node.prevBounds = null;
         }
-
-        this.markIntersectingNodesDirty(bounds, 0);
+        for (const child of node.children) {
+          collectPrevBounds(child);
+        }
+      };
+      for (const root of this.rootNodes) {
+        collectPrevBounds(root);
       }
-      this.clearQueue = [];
-    }
 
-    for (let rootIdx = 0; rootIdx < this.rootNodes.length; rootIdx++) {
-      const root = this.rootNodes[rootIdx];
-      const renderedAny = this.renderSubtree(root);
-      if (renderedAny && rootIdx + 1 < this.rootNodes.length) {
-        this.markIntersectingNodesDirty(root.getAbsoluteBounds(), rootIdx + 1);
+      if (this.clearQueue.length > 0) {
+        for (const req of this.clearQueue) {
+          const { bounds, targetParent } = req;
+          const eraseColor =
+            targetParent instanceof FrameNode && targetParent.background !== null
+              ? targetParent.background
+              : this.options.screenBgColor ?? COLOR.BLACK;
+
+          for (let dy = 0; dy < bounds.height; dy++) {
+            for (let dx = 0; dx < bounds.width; dx++) {
+              this.renderer.fillBlock(bounds.x + dx, bounds.y + dy, eraseColor);
+            }
+          }
+
+          this.markIntersectingNodesDirty(bounds, 0);
+        }
+        this.clearQueue = [];
       }
+
+      for (let rootIdx = 0; rootIdx < this.rootNodes.length; rootIdx++) {
+        const root = this.rootNodes[rootIdx];
+        const renderedAny = this.renderSubtree(root);
+        if (renderedAny && rootIdx + 1 < this.rootNodes.length) {
+          this.markIntersectingNodesDirty(root.getAbsoluteBounds(), rootIdx + 1);
+        }
+      }
+    } finally {
+      this.isUpdating = false;
     }
   }
 
@@ -1204,5 +1296,6 @@ export class FamiCommander {
     const c = color ?? this.options.screenBgColor ?? COLOR.BLACK;
     this.renderer.clear(c);
     this.markAllDirty();
+    this.scheduleUpdate();
   }
 }

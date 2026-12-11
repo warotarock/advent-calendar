@@ -1,5 +1,8 @@
-import { NES_PALETTE_RGBA } from '../common/palette';
+import { NES_PALETTE_RGBA, COLOR, applyAlphaToRgba } from '../common/palette';
 import type { BlockCoord, PointerCoord, DirtyRect, DirtyStats } from '../common/types';
+
+const CUSTOM_COLOR_START = 0x40;
+const CUSTOM_COLOR_END = 0xfd;
 
 /**
  * 8x8ブロック単位の差分レンダリングを行う低レベルフレームバッファ
@@ -17,6 +20,9 @@ export class FrameBufferRenderer {
   private prevVramIndices: Uint8Array;
   private dirtyFlags: Uint8Array;
   private hasPendingWrites: boolean = true;
+  private paletteLut: Uint32Array;
+  private customSlotUsed: Uint8Array;
+  private lastClearColor: number = COLOR.BLACK;
 
   /** VRAMへ書き込みがあった際に発火する通知コールバック（イベント駆動描画用） */
   public onDirty?: () => void;
@@ -37,8 +43,90 @@ export class FrameBufferRenderer {
     this.dirtyFlags = new Uint8Array(this.totalBlocks);
     this.dirtyFlags.fill(1); // 初期状態は全更新
 
+    this.paletteLut = new Uint32Array(256);
+    this.paletteLut.set(NES_PALETTE_RGBA, 0);
+    this.paletteLut[COLOR.TRANSPARENT] = 0x00000000;
+    this.customSlotUsed = new Uint8Array(256);
+
     this.imageData = ctx.createImageData(width, height);
     this.pixelBuffer = new Uint32Array(this.imageData.data.buffer);
+  }
+
+  private normalizeColor(colorIndex: number): number {
+    const idx = colorIndex & 0xff;
+    if (idx === COLOR.TRANSPARENT) return COLOR.TRANSPARENT;
+    if (idx === 0xff) return COLOR.BLACK;
+    return idx;
+  }
+
+  /**
+   * ベース色（NESパレットまたは登録済みカスタム色）に任意の不透明度（0.0〜1.0）を適用したカスタム色を登録する
+   */
+  registerColor(baseColor: number, alpha = 1): number {
+    const baseIdx = this.normalizeColor(baseColor);
+    const baseRgba = baseIdx === COLOR.TRANSPARENT ? 0x00000000 : this.paletteLut[baseIdx];
+
+    for (let slot = CUSTOM_COLOR_START; slot <= CUSTOM_COLOR_END; slot++) {
+      if (this.customSlotUsed[slot] === 0) {
+        this.customSlotUsed[slot] = 1;
+        this.paletteLut[slot] = applyAlphaToRgba(baseRgba, alpha);
+        return slot;
+      }
+    }
+
+    throw new Error(
+      `Custom color palette slots are full (max ${CUSTOM_COLOR_END - CUSTOM_COLOR_START + 1}).`
+    );
+  }
+
+  /**
+   * 登録済みカスタム色の不透明度（0.0〜1.0）を更新し、画面へ反映する
+   */
+  updateColorAlpha(colorIndex: number, alpha: number): void {
+    if (
+      colorIndex < CUSTOM_COLOR_START ||
+      colorIndex > CUSTOM_COLOR_END ||
+      this.customSlotUsed[colorIndex] === 0
+    ) {
+      return;
+    }
+    const nextRgba = applyAlphaToRgba(this.paletteLut[colorIndex], alpha);
+    if (this.paletteLut[colorIndex] !== nextRgba) {
+      this.paletteLut[colorIndex] = nextRgba;
+      this.markAllDirty();
+    }
+  }
+
+  /**
+   * 登録済みカスタム色を解放し、スロットを再利用可能にする
+   */
+  unregisterColor(colorIndex: number): void {
+    if (
+      colorIndex < CUSTOM_COLOR_START ||
+      colorIndex > CUSTOM_COLOR_END ||
+      this.customSlotUsed[colorIndex] === 0
+    ) {
+      return;
+    }
+    this.customSlotUsed[colorIndex] = 0;
+    this.paletteLut[colorIndex] = 0x00000000;
+  }
+
+  /**
+   * 登録済みカスタム色をすべて一括解放する
+   */
+  resetCustomColors(): void {
+    for (let slot = CUSTOM_COLOR_START; slot <= CUSTOM_COLOR_END; slot++) {
+      this.customSlotUsed[slot] = 0;
+      this.paletteLut[slot] = 0x00000000;
+    }
+  }
+
+  /**
+   * 最後に clear() で指定された背景クリア色を返す
+   */
+  getClearColor(): number {
+    return this.lastClearColor;
   }
 
   private markVramDirty(): void {
@@ -52,8 +140,10 @@ export class FrameBufferRenderer {
     return this.vramIndices;
   }
 
-  clear(colorIndex = 0x0f): void {
-    this.vramIndices.fill(colorIndex & 0x3f);
+  clear(colorIndex = COLOR.BLACK): void {
+    const col = this.normalizeColor(colorIndex);
+    this.lastClearColor = col;
+    this.vramIndices.fill(col);
     this.markVramDirty();
   }
 
@@ -61,7 +151,7 @@ export class FrameBufferRenderer {
     const ix = Math.floor(x);
     const iy = Math.floor(y);
     if (ix < 0 || ix >= this.width || iy < 0 || iy >= this.height) return;
-    this.vramIndices[iy * this.width + ix] = colorIndex & 0x3f;
+    this.vramIndices[iy * this.width + ix] = this.normalizeColor(colorIndex);
     this.markVramDirty();
   }
 
@@ -73,7 +163,7 @@ export class FrameBufferRenderer {
     let iy0 = Math.floor(y0);
     const ix1 = Math.floor(x1);
     const iy1 = Math.floor(y1);
-    const col = colorIndex & 0x3f;
+    const col = this.normalizeColor(colorIndex);
 
     if (iy0 === iy1) {
       if (iy0 < 0 || iy0 >= this.height) return;
@@ -123,7 +213,7 @@ export class FrameBufferRenderer {
     const endY = Math.min(this.height, Math.floor(y + h));
     if (startX >= endX || startY >= endY) return;
 
-    const col = colorIndex & 0x3f;
+    const col = this.normalizeColor(colorIndex);
     for (let py = startY; py < endY; py++) {
       const rowOffset = py * this.width;
       this.vramIndices.fill(col, rowOffset + startX, rowOffset + endX);
@@ -153,7 +243,7 @@ export class FrameBufferRenderer {
     if (bx < 0 || bx >= this.blocksX || by < 0 || by >= this.blocksY) return;
     const startX = bx * this.blockSize;
     const startY = by * this.blockSize;
-    const col = colorIndex & 0x3f;
+    const col = this.normalizeColor(colorIndex);
 
     for (let dy = 0; dy < this.blockSize; dy++) {
       const offset = (startY + dy) * this.width + startX;
@@ -167,22 +257,26 @@ export class FrameBufferRenderer {
     by: number,
     pattern: number[],
     fgColor: number,
-    bgColor: number | null
+    bgColor: number | null,
+    bgMask?: readonly number[]
   ): void {
     if (bx < 0 || bx >= this.blocksX || by < 0 || by >= this.blocksY) return;
     const startX = bx * this.blockSize;
     const startY = by * this.blockSize;
+    const fg = this.normalizeColor(fgColor);
+    const bg = bgColor !== null ? this.normalizeColor(bgColor) : null;
 
     for (let dy = 0; dy < 8; dy++) {
       const rowBits = pattern[dy];
+      const maskBits = bgMask ? bgMask[dy] : 0xff;
       const offset = (startY + dy) * this.width + startX;
 
       for (let dx = 0; dx < 8; dx++) {
         const bit = (rowBits >> (7 - dx)) & 1;
         if (bit) {
-          this.vramIndices[offset + dx] = fgColor & 0x3f;
-        } else if (bgColor !== null) {
-          this.vramIndices[offset + dx] = bgColor & 0x3f;
+          this.vramIndices[offset + dx] = fg;
+        } else if (bg !== null && ((maskBits >> (7 - dx)) & 1)) {
+          this.vramIndices[offset + dx] = bg;
         }
       }
     }
@@ -267,7 +361,7 @@ export class FrameBufferRenderer {
       const cur = this.vramIndices;
       const prev = this.prevVramIndices;
       const out = this.pixelBuffer;
-      const pal = NES_PALETTE_RGBA;
+      const pal = this.paletteLut;
 
       for (let by = minBy; by <= maxBy; by++) {
         const bRow = by * this.blocksX;

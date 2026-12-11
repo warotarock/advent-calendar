@@ -3,6 +3,7 @@ import {
   FamiCommander,
   UiNode,
   COLOR,
+  type UiState,
 } from '../../lib';
 import { BasePlaygroundPage } from './page-interface';
 import {
@@ -18,8 +19,8 @@ import {
 class ProgressBarNode extends UiNode {
   private ratio = 0;
 
-  constructor(id: string, relBx: number, relBy: number, wBlocks: number) {
-    super(id, relBx, relBy, wBlocks, 1);
+  constructor(id: string, x: number, y: number, width: number) {
+    super(id, x, y, width, 1);
   }
 
   setRatio(ratio: number): void {
@@ -31,10 +32,10 @@ class ProgressBarNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer): void {
-    const { absBx, absBy } = this.getAbsolutePos();
-    const x = absBx * 8;
-    const y = absBy * 8;
-    const w = this.wBlocks * 8;
+    const pos = this.getAbsolutePos();
+    const x = pos.x * 8;
+    const y = pos.y * 8;
+    const w = this.width * 8;
     const h = 8;
 
     renderer.fillRectPx(x, y, w, h, COLOR.DARK_GRAY);
@@ -46,48 +47,59 @@ class ProgressBarNode extends UiNode {
   }
 }
 
-export class BenchmarkPage extends BasePlaygroundPage {
-  private statusText = '右パネルから実行してください';
-  private progressLabel = '待機中';
-  private summaryLines = '計測結果がここに要約表示されます。\n詳細テーブルは下部に表示されます。';
-  private progressBar!: ProgressBarNode;
+interface BenchmarkView {
+  statusText: UiState<string>;
+  progressLabel: UiState<string>;
+  summaryLines: UiState<string>;
+  progressBar: ProgressBarNode;
+}
 
+export class BenchmarkPage extends BasePlaygroundPage {
   private isRunning = false;
   private cancelled = false;
   private latestRows: BenchmarkRow[] = [];
   private cleanups: Array<() => void> = [];
 
   mount(renderer: FrameBufferRenderer): void {
-    this.commander = new FamiCommander(renderer, { screenBgColor: COLOR.BLACK });
-    this.progressBar = new ProgressBarNode('benchBar', 2, 5, 26);
+    this.commander = new FamiCommander(renderer, {
+      screenBgColor: COLOR.BLACK
+    });
+
+    const view: BenchmarkView = {
+      statusText: this.commander.state('右パネルから実行してください'),
+      progressLabel: this.commander.state('待機中'),
+      summaryLines: this.commander.state(
+        '計測結果がここに要約表示されます。\n詳細テーブルは下部に表示されます。'
+      ),
+      progressBar: new ProgressBarNode('benchBar', 2, 5, 26),
+    };
 
     this.commander.mount([
       {
-        type: 'frame', x: 1, y: 1, w: 30, h: 4, style: 'double',
+        type: 'frame', x: 1, y: 1, width: 30, height: 4, style: 'double',
         children: [
-          { type: 'text', x: 2, y: 1, text: '描画ベンチマーク (256x240)', fg: COLOR.YELLOW },
+          { type: 'text', x: 2, y: 1, text: '描画ベンチマーク (256x240)', color: COLOR.YELLOW },
         ],
       },
       {
-        type: 'frame', x: 1, y: 6, w: 30, h: 8, style: 'rounded',
+        type: 'frame', x: 1, y: 6, width: 30, height: 8, style: 'rounded',
         children: [
-          { type: 'text', x: 2, y: 1, text: () => this.statusText, fg: COLOR.SKY_BLUE, maxWidth: 26 },
-          { type: 'text', x: 2, y: 3, text: () => this.progressLabel, fg: COLOR.WHITE, maxWidth: 26 },
-          { nodeof: this.progressBar },
+          { type: 'text', x: 2, y: 1, text: view.statusText, color: COLOR.SKY_BLUE, maxWidth: 26 },
+          { type: 'text', x: 2, y: 3, text: view.progressLabel, color: COLOR.WHITE, maxWidth: 26 },
+          { nodeof: view.progressBar },
         ],
       },
       {
-        type: 'frame', x: 1, y: 15, w: 30, h: 14, style: 'rounded',
+        type: 'frame', x: 1, y: 15, width: 30, height: 14, style: 'rounded',
         children: [
-          { type: 'text', x: 2, y: 1, text: 'ハイライト (基準比)', fg: COLOR.YELLOW },
-          { type: 'text', x: 2, y: 4, text: () => this.summaryLines, fg: COLOR.WHITE, maxWidth: 26, maxHeight: 8 },
+          { type: 'text', x: 2, y: 1, text: 'ハイライト (基準比)', color: COLOR.YELLOW },
+          { type: 'text', x: 2, y: 4, text: view.summaryLines, color: COLOR.WHITE, maxWidth: 26, maxHeight: 8 },
         ],
       },
     ] as const);
 
     this.commander.clearScreen();
-    this.commander.update();
-    this.bindDomControls();
+    this.bindDomControls(view);
     this.renderTable();
   }
 
@@ -99,7 +111,7 @@ export class BenchmarkPage extends BasePlaygroundPage {
     super.unmount();
   }
 
-  private bindDomControls(): void {
+  private bindDomControls(view: BenchmarkView): void {
     const runBtn = document.getElementById('bench-run') as HTMLButtonElement | null;
     const stopBtn = document.getElementById('bench-stop') as HTMLButtonElement | null;
     const copyBtn = document.getElementById('bench-copy') as HTMLButtonElement | null;
@@ -115,14 +127,13 @@ export class BenchmarkPage extends BasePlaygroundPage {
     };
 
     addListener(runBtn, 'click', () => {
-      void this.startBenchmark();
+      void this.startBenchmark(view);
     });
 
     addListener(stopBtn, 'click', () => {
       if (this.isRunning) {
         this.cancelled = true;
-        this.statusText = '中断しています...';
-        this.commander.update();
+        view.statusText.set('中断しています...');
       }
     });
 
@@ -177,12 +188,11 @@ export class BenchmarkPage extends BasePlaygroundPage {
     if (copyBtn) copyBtn.disabled = this.isRunning || this.latestRows.length === 0;
   }
 
-  private async startBenchmark(): Promise<void> {
+  private async startBenchmark(view: BenchmarkView): Promise<void> {
     if (this.isRunning) return;
     const categories = this.getSelectedCategories();
     if (categories.length === 0) {
-      this.statusText = 'カテゴリを1つ以上選択してください';
-      this.commander.update();
+      view.statusText.set('カテゴリを1つ以上選択してください');
       return;
     }
 
@@ -190,13 +200,12 @@ export class BenchmarkPage extends BasePlaygroundPage {
     this.isRunning = true;
     this.cancelled = false;
     this.latestRows = [];
-    this.progressBar.setRatio(0);
-    this.statusText = `計測中 (${iterations.toLocaleString()}回/項目)...`;
-    this.progressLabel = '準備中...';
-    this.summaryLines = '計測完了後に要約を表示します...';
+    view.progressBar.setRatio(0);
+    view.statusText.set(`計測中 (${iterations.toLocaleString()}回/項目)...`);
+    view.progressLabel.set('準備中...');
+    view.summaryLines.set('計測完了後に要約を表示します...');
     this.updateButtonStates();
     this.renderTable();
-    this.commander.update();
 
     const progressEl = document.getElementById('bench-progress');
     if (progressEl) progressEl.textContent = '計測開始...';
@@ -207,10 +216,9 @@ export class BenchmarkPage extends BasePlaygroundPage {
         iterations,
         isCancelled: () => this.cancelled,
         onProgress: ({ current, total, label }) => {
-          this.progressBar.setRatio((current - 1) / Math.max(1, total));
-          this.progressLabel = `${current}/${total}: ${label}`;
+          view.progressBar.setRatio((current - 1) / Math.max(1, total));
+          view.progressLabel.set(`${current}/${total}: ${label}`);
           if (progressEl) progressEl.textContent = `${current}/${total} : ${label}`;
-          this.commander.update();
         },
         onRowComplete: (row) => {
           this.latestRows.push(row);
@@ -220,17 +228,16 @@ export class BenchmarkPage extends BasePlaygroundPage {
     } finally {
       const wasCancelled = this.cancelled;
       this.isRunning = false;
-      this.progressBar.setRatio(wasCancelled ? 0 : 1);
-      this.statusText = wasCancelled ? '計測を中断しました' : `計測完了 (${this.latestRows.length}項目)`;
-      this.progressLabel = wasCancelled ? '中断' : '完了';
-      this.summaryLines = this.buildCanvasSummary();
+      view.progressBar.setRatio(wasCancelled ? 0 : 1);
+      view.statusText.set(wasCancelled ? '計測を中断しました' : `計測完了 (${this.latestRows.length}項目)`);
+      view.progressLabel.set(wasCancelled ? '中断' : '完了');
+      view.summaryLines.set(this.buildCanvasSummary());
       if (progressEl) {
         progressEl.textContent = wasCancelled
           ? '中断しました'
           : `完了 (${this.latestRows.length}項目 / ${iterations.toLocaleString()}回平均)`;
       }
       this.updateButtonStates();
-      this.commander.update();
     }
   }
 

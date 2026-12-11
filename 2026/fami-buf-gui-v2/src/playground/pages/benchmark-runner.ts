@@ -368,8 +368,8 @@ function buildCommanderCases(): BenchmarkCaseDef[] {
         type: 'frame',
         x: 1,
         y: 1,
-        w: 14,
-        h: 12,
+        width: 14,
+        height: 12,
         style: 'rounded',
         children: [
           {
@@ -390,8 +390,8 @@ function buildCommanderCases(): BenchmarkCaseDef[] {
         type: 'frame',
         x: 16,
         y: 1,
-        w: 15,
-        h: 12,
+        width: 15,
+        height: 12,
         style: 'double',
         children: [
           { type: 'text', x: 2, y: 2, text: 'ゆうしゃ Lv.12' },
@@ -403,8 +403,8 @@ function buildCommanderCases(): BenchmarkCaseDef[] {
         type: 'frame',
         x: 1,
         y: 15,
-        w: 30,
-        h: 14,
+        width: 30,
+        height: 14,
         style: 'rounded',
         children: [
           {

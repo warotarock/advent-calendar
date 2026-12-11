@@ -132,9 +132,9 @@ function resolveIconPattern(icon?: IconSource): readonly number[][] {
 
 export interface IconButtonOptions {
   icon?: IconSource;
-  widthBlocks?: number;
-  fgColor?: number;
-  bgColor?: number;
+  width?: number;
+  color?: number;
+  background?: number;
   iconColor?: number;
   activeFgColor?: number;
   activeBgColor?: number;
@@ -142,7 +142,7 @@ export interface IconButtonOptions {
   disabled?: boolean;
   focused?: boolean;
   customFont?: { half?: string; full?: string };
-  onPress?: () => void;
+  onClick?: () => void;
 }
 
 /**
@@ -151,8 +151,8 @@ export interface IconButtonOptions {
 export class IconButtonNode extends UiNode {
   public label: string;
   public icon: readonly number[][];
-  public fgColor: number;
-  public bgColor: number;
+  public color: number;
+  public background: number;
   public iconColor: number;
   public activeFgColor: number;
   public activeBgColor: number;
@@ -160,22 +160,21 @@ export class IconButtonNode extends UiNode {
   public disabled: boolean;
   public hovered: boolean = false;
   public customFont?: { half?: string; full?: string };
-  public onPress?: () => void;
-  private fixedWidthBlocks?: number;
+  private fixedWidth?: number;
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
+    x: number,
+    y: number,
     label: string,
     options: IconButtonOptions = {}
   ) {
-    super(id, relBx, relBy, 0, 2);
+    super(id, x, y, 0, 2);
     this.label = label;
     this.icon = resolveIconPattern(options.icon);
-    this.fixedWidthBlocks = options.widthBlocks;
-    this.fgColor = options.fgColor ?? COLOR.WHITE;
-    this.bgColor = options.bgColor ?? COLOR.DARK_BLUE;
+    this.fixedWidth = options.width;
+    this.color = options.color ?? COLOR.WHITE;
+    this.background = options.background ?? COLOR.DARK_BLUE;
     this.iconColor = options.iconColor ?? COLOR.YELLOW;
     this.activeFgColor = options.activeFgColor ?? COLOR.BLACK;
     this.activeBgColor = options.activeBgColor ?? COLOR.YELLOW;
@@ -183,15 +182,15 @@ export class IconButtonNode extends UiNode {
     this.disabled = options.disabled ?? false;
     this.focused = options.focused ?? false;
     this.customFont = options.customFont;
-    this.onPress = options.onPress;
+    this.onClick = options.onClick;
     this.recalculateBounds();
   }
 
   private recalculateBounds(): void {
     const labelWidth = measureSingleLineBlocks(this.label);
     // アイコン(2) + 余白(1) + ラベル + 右余白(1)
-    this.wBlocks = this.fixedWidthBlocks ?? Math.max(4, 2 + 1 + labelWidth + 1);
-    this.hBlocks = 2;
+    this.width = this.fixedWidth ?? Math.max(4, 2 + 1 + labelWidth + 1);
+    this.height = 2;
   }
 
   setLabel(label: string): this {
@@ -243,10 +242,6 @@ export class IconButtonNode extends UiNode {
 
   triggerPress(): boolean {
     if (this.disabled) return false;
-    if (this.onPress) {
-      this.onPress();
-      return true;
-    }
     if (this.onClick) {
       this.onClick();
       return true;
@@ -284,16 +279,16 @@ export class IconButtonNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
+    const { x, y } = this.getAbsolutePos();
     this.recalculateBounds();
 
     const isHighlighted = !this.disabled && (this.focused || this.hovered);
-    const curBg = isHighlighted ? this.activeBgColor : this.bgColor;
+    const curBg = isHighlighted ? this.activeBgColor : this.background;
     const curFg = this.disabled
       ? this.disabledColor
       : isHighlighted
       ? this.activeFgColor
-      : this.fgColor;
+      : this.color;
     const curIconFg = this.disabled
       ? this.disabledColor
       : isHighlighted
@@ -301,22 +296,22 @@ export class IconButtonNode extends UiNode {
       : this.iconColor;
 
     // ボタン背景塗りつぶし
-    for (let dy = 0; dy < this.hBlocks; dy++) {
-      for (let dx = 0; dx < this.wBlocks; dx++) {
-        renderer.fillBlock(absBx + dx, absBy + dy, curBg);
+    for (let dy = 0; dy < this.height; dy++) {
+      for (let dx = 0; dx < this.width; dx++) {
+        renderer.fillBlock(x + dx, y + dy, curBg);
       }
     }
 
     // 左端アイコン (16x16 = 2x2ブロック)
-    render16x16Icon(renderer, absBx, absBy, this.icon, curIconFg, curBg);
+    render16x16Icon(renderer, x, y, this.icon, curIconFg, curBg);
 
     // ラベル描画
-    const maxLabelWidth = Math.max(1, this.wBlocks - 3);
+    const maxLabelWidth = Math.max(1, this.width - 3);
     renderSingleLine(
       renderer,
       fontCache,
-      absBx + 3,
-      absBy,
+      x + 3,
+      y,
       this.label,
       curFg,
       curBg,

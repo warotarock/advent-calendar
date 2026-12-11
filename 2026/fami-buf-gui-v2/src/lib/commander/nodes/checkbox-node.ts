@@ -20,8 +20,8 @@ const CHECKBOX_CHECKED: readonly number[][] = [
 
 export interface CheckboxNodeOptions {
   checked?: boolean;
-  fgColor?: number;
-  bgColor?: number | null;
+  color?: number;
+  background?: number | null;
   boxColor?: number;
   checkedColor?: number;
   activeColor?: number;
@@ -38,8 +38,8 @@ export interface CheckboxNodeOptions {
 export class CheckboxNode extends UiNode {
   public label: string;
   public checked: boolean;
-  public fgColor: number;
-  public bgColor: number | null;
+  public color: number;
+  public background: number | null;
   public boxColor: number;
   public checkedColor: number;
   public activeColor: number;
@@ -51,16 +51,16 @@ export class CheckboxNode extends UiNode {
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
+    x: number,
+    y: number,
     label: string,
     options: CheckboxNodeOptions = {}
   ) {
-    super(id, relBx, relBy, 0, 2);
+    super(id, x, y, 0, 2);
     this.label = label;
     this.checked = options.checked ?? false;
-    this.fgColor = options.fgColor ?? COLOR.WHITE;
-    this.bgColor = options.bgColor ?? null;
+    this.color = options.color ?? COLOR.WHITE;
+    this.background = options.background ?? null;
     this.boxColor = options.boxColor ?? COLOR.WHITE;
     this.checkedColor = options.checkedColor ?? COLOR.BRIGHT_GREEN;
     this.activeColor = options.activeColor ?? COLOR.YELLOW;
@@ -75,8 +75,8 @@ export class CheckboxNode extends UiNode {
   private recalculateBounds(): void {
     const labelWidth = measureSingleLineBlocks(this.label);
     // ボックス(2) + 余白(1) + ラベル
-    this.wBlocks = 2 + (labelWidth > 0 ? 1 + labelWidth : 0);
-    this.hBlocks = 2;
+    this.width = 2 + (labelWidth > 0 ? 1 + labelWidth : 0);
+    this.height = 2;
   }
 
   setLabel(label: string): this {
@@ -163,20 +163,20 @@ export class CheckboxNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
+    const { x, y } = this.getAbsolutePos();
     this.recalculateBounds();
 
     const clearBg =
-      this.bgColor !== null
-        ? this.bgColor
-        : this.parent instanceof FrameNode && this.parent.bgColor !== null
-        ? this.parent.bgColor
+      this.background !== null
+        ? this.background
+        : this.parent instanceof FrameNode && this.parent.background !== null
+        ? this.parent.background
         : null;
 
     if (clearBg !== null) {
-      for (let dy = 0; dy < this.hBlocks; dy++) {
-        for (let dx = 0; dx < this.wBlocks; dx++) {
-          renderer.fillBlock(absBx + dx, absBy + dy, clearBg);
+      for (let dy = 0; dy < this.height; dy++) {
+        for (let dx = 0; dx < this.width; dx++) {
+          renderer.fillBlock(x + dx, y + dy, clearBg);
         }
       }
     }
@@ -194,17 +194,17 @@ export class CheckboxNode extends UiNode {
       ? this.disabledColor
       : isHighlighted
       ? this.activeColor
-      : this.fgColor;
+      : this.color;
 
     const pattern = this.checked ? CHECKBOX_CHECKED : CHECKBOX_UNCHECKED;
-    render16x16Icon(renderer, absBx, absBy, pattern, curBoxColor, clearBg);
+    render16x16Icon(renderer, x, y, pattern, curBoxColor, clearBg);
 
     if (this.label.length > 0) {
       renderSingleLine(
         renderer,
         fontCache,
-        absBx + 3,
-        absBy,
+        x + 3,
+        y,
         this.label,
         curLabelColor,
         clearBg,

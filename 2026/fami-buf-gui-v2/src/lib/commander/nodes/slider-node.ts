@@ -9,10 +9,10 @@ export interface SliderNodeOptions {
   max?: number;
   step?: number;
   value?: number;
-  trackWidthBlocks?: number;
+  trackWidth?: number;
   showValue?: boolean;
-  fgColor?: number;
-  bgColor?: number | null;
+  color?: number;
+  background?: number | null;
   trackColor?: number;
   knobColor?: number;
   activeKnobColor?: number;
@@ -32,10 +32,10 @@ export class SliderNode extends UiNode {
   public max: number;
   public step: number;
   public value: number;
-  public trackWidthBlocks: number;
+  public trackWidth: number;
   public showValue: boolean;
-  public fgColor: number;
-  public bgColor: number | null;
+  public color: number;
+  public background: number | null;
   public trackColor: number;
   public knobColor: number;
   public activeKnobColor: number;
@@ -48,18 +48,18 @@ export class SliderNode extends UiNode {
 
   constructor(
     id: string,
-    relBx: number,
-    relBy: number,
+    x: number,
+    y: number,
     options: SliderNodeOptions = {}
   ) {
-    super(id, relBx, relBy, 0, 2);
+    super(id, x, y, 0, 2);
     this.min = options.min ?? 0;
     this.max = options.max ?? 100;
     this.step = Math.max(0.0001, options.step ?? 1);
-    this.trackWidthBlocks = Math.max(2, options.trackWidthBlocks ?? 10);
+    this.trackWidth = Math.max(2, options.trackWidth ?? 10);
     this.showValue = options.showValue ?? true;
-    this.fgColor = options.fgColor ?? COLOR.WHITE;
-    this.bgColor = options.bgColor ?? null;
+    this.color = options.color ?? COLOR.WHITE;
+    this.background = options.background ?? null;
     this.trackColor = options.trackColor ?? COLOR.GRAY;
     this.knobColor = options.knobColor ?? COLOR.WHITE;
     this.activeKnobColor = options.activeKnobColor ?? COLOR.YELLOW;
@@ -75,8 +75,8 @@ export class SliderNode extends UiNode {
 
   private recalculateBounds(): void {
     // トラック幅 + (数値表示時: 1余白 + 4ブロック)
-    this.wBlocks = this.trackWidthBlocks + (this.showValue ? 5 : 0);
-    this.hBlocks = 2;
+    this.width = this.trackWidth + (this.showValue ? 5 : 0);
+    this.height = 2;
   }
 
   private clampAndSnap(raw: number): number {
@@ -129,19 +129,19 @@ export class SliderNode extends UiNode {
   }
 
   private updateValueFromBlock(bx: number): boolean {
-    const { absBx } = this.getAbsolutePos();
-    const localBx = bx - absBx;
-    const denom = Math.max(1, this.trackWidthBlocks - 1);
+    const { x } = this.getAbsolutePos();
+    const localBx = bx - x;
+    const denom = Math.max(1, this.trackWidth - 1);
     return this.updateValueFromRatio(localBx / denom);
   }
 
   private updateValueFromPixel(px: number): boolean {
-    const { absBx } = this.getAbsolutePos();
-    const totalTrackPx = this.trackWidthBlocks * 8;
+    const { x } = this.getAbsolutePos();
+    const totalTrackPx = this.trackWidth * 8;
     const knobWidthPx = 4;
     const halfKnob = knobWidthPx / 2;
     const travelPx = Math.max(1, totalTrackPx - knobWidthPx);
-    const localPx = px - absBx * 8;
+    const localPx = px - x * 8;
     return this.updateValueFromRatio((localPx - halfKnob) / travelPx);
   }
 
@@ -209,26 +209,26 @@ export class SliderNode extends UiNode {
   }
 
   render(renderer: FrameBufferRenderer, fontCache: FontGlyphCache): void {
-    const { absBx, absBy } = this.getAbsolutePos();
+    const { x, y } = this.getAbsolutePos();
     this.recalculateBounds();
 
     const clearBg =
-      this.bgColor !== null
-        ? this.bgColor
-        : this.parent instanceof FrameNode && this.parent.bgColor !== null
-        ? this.parent.bgColor
-        : COLOR.BLACK;
+      this.background !== null
+        ? this.background
+        : this.parent instanceof FrameNode && this.parent.background !== null
+        ? this.parent.background
+        : renderer.getClearColor();
 
     // 領域全体の背景クリア
-    for (let dy = 0; dy < this.hBlocks; dy++) {
-      for (let dx = 0; dx < this.wBlocks; dx++) {
-        renderer.fillBlock(absBx + dx, absBy + dy, clearBg);
+    for (let dy = 0; dy < this.height; dy++) {
+      for (let dx = 0; dx < this.width; dx++) {
+        renderer.fillBlock(x + dx, y + dy, clearBg);
       }
     }
 
     const span = Math.max(0.0001, this.max - this.min);
     const ratio = Math.max(0, Math.min(1, (this.value - this.min) / span));
-    const totalTrackPx = this.trackWidthBlocks * 8;
+    const totalTrackPx = this.trackWidth * 8;
     const knobWidthPx = 4;
     const knobStartPx = Math.round(ratio * (totalTrackPx - knobWidthPx));
     const knobEndPx = knobStartPx + knobWidthPx;
@@ -241,7 +241,7 @@ export class SliderNode extends UiNode {
       : this.knobColor;
 
     // トラック（上段y=7、下段y=8の2px線）＋ツマミ（y=3..12）を8x8ブロック単位で描画
-    for (let dx = 0; dx < this.trackWidthBlocks; dx++) {
+    for (let dx = 0; dx < this.trackWidth; dx++) {
       const blockPxStart = dx * 8;
       let knobMask = 0;
       for (let px = 0; px < 8; px++) {
@@ -254,17 +254,17 @@ export class SliderNode extends UiNode {
       // 上段ブロック (dy = 0: y = 0..7)
       const topTrackPattern = [0, 0, 0, 0, 0, 0, 0, 0xff];
       const topKnobPattern = [0, 0, 0, knobMask, knobMask, knobMask, knobMask, knobMask];
-      renderer.blit8x8Pattern(absBx + dx, absBy, topTrackPattern, curTrackColor, clearBg);
+      renderer.blit8x8Pattern(x + dx, y, topTrackPattern, curTrackColor, clearBg);
       if (knobMask !== 0) {
-        renderer.blit8x8Pattern(absBx + dx, absBy, topKnobPattern, curKnobColor, null);
+        renderer.blit8x8Pattern(x + dx, y, topKnobPattern, curKnobColor, null);
       }
 
       // 下段ブロック (dy = 1: y = 8..15)
       const botTrackPattern = [0xff, 0, 0, 0, 0, 0, 0, 0];
       const botKnobPattern = [knobMask, knobMask, knobMask, knobMask, knobMask, 0, 0, 0];
-      renderer.blit8x8Pattern(absBx + dx, absBy + 1, botTrackPattern, curTrackColor, clearBg);
+      renderer.blit8x8Pattern(x + dx, y + 1, botTrackPattern, curTrackColor, clearBg);
       if (knobMask !== 0) {
-        renderer.blit8x8Pattern(absBx + dx, absBy + 1, botKnobPattern, curKnobColor, null);
+        renderer.blit8x8Pattern(x + dx, y + 1, botKnobPattern, curKnobColor, null);
       }
     }
 
@@ -279,8 +279,8 @@ export class SliderNode extends UiNode {
       renderSingleLine(
         renderer,
         fontCache,
-        absBx + this.trackWidthBlocks + 1,
-        absBy,
+        x + this.trackWidth + 1,
+        y,
         valText,
         curValColor,
         clearBg,

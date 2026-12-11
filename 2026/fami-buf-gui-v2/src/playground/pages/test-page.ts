@@ -3,9 +3,6 @@ import {
   FamiCommander,
   FRAME_PRESETS,
   COLOR,
-  type FrameNode,
-  type TextNode,
-  type FamiCommanderOptions,
 } from '../../lib';
 import { BasePlaygroundPage } from './page-interface';
 
@@ -13,14 +10,10 @@ import { BasePlaygroundPage } from './page-interface';
  * 既存の枠・フォント・リアルタイムテキスト入力のテスト用画面
  */
 export class TestPage extends BasePlaygroundPage {
-  private dialogNode!: FrameNode;
-  private dialogTextNode!: TextNode;
-  private statusLeftNode!: FrameNode;
-
   private cleanups: Array<() => void> = [];
 
   mount(renderer: FrameBufferRenderer): void {
-    const commanderOptions: FamiCommanderOptions = {
+    this.commander = new FamiCommander(renderer, {
       font: {
         halfWidthFont: "bold 14px 'Courier New', monospace",
         fullWidthFont: "bold 13px 'MS Gothic', 'Hiragino Sans', monospace",
@@ -28,40 +21,40 @@ export class TestPage extends BasePlaygroundPage {
       screenBgColor: COLOR.DARK_BLUE,
       frameDefaultBgColor: COLOR.BLACK,
       defaultFgColor: COLOR.WHITE,
-    };
-
-    this.commander = new FamiCommander(renderer, commanderOptions);
-
-    const textInput = document.getElementById('text-input') as HTMLTextAreaElement | null;
-    const initialText =
-      textInput?.value ?? '勇者は伝説の剣を手に入れた！\nまばゆい光があたりをつつみこむ。';
+    });
 
     const ui = this.commander.mount([
       {
-        type: 'frame', id: 'dialog', x: 2, y: 2, w: 28, h: 9, style: 'rounded',
+        type: 'frame', id: 'dialog', x: 2, y: 2, width: 28, height: 9, style: 'rounded',
         children: [
-          { type: 'text', id: 'dialogText', x: 2, y: 1, maxWidth: 24, lineSpacing: 2, text: initialText, fg: COLOR.YELLOW },
-        ],
-      },
-      {
-        type: 'frame', id: 'statusLeft', x: 2, y: 12, w: 13, h: 14, style: 'square',
-        children: [
-          { type: 'text', x: 2, y: 2, text: 'LV 25\nHP 128\nMP  45', fg: COLOR.WHITE },
-        ],
-      },
-      {
-        type: 'frame', x: 16, y: 12, w: 14, h: 14, style: 'double',
-        children: [
-          { type: 'text', x: 2, y: 2, text: '攻撃 98\n防御 74\n速さ 52', fg: COLOR.BRIGHT_GREEN },
           {
-            type: 'text', x: 1, y: 8, text: '>', fg: COLOR.BRIGHT_RED,
+            type: 'text', id: 'dialogText', x: 2, y: 1, maxWidth: 24, lineHeight: 2,
+            text: '勇者は伝説の剣を手に入れた。まばゆい光があたりをつつみこむ！', color: COLOR.YELLOW
+          },
+        ],
+      },
+      {
+        type: 'frame', id: 'statusLeft', x: 2, y: 12, width: 13, height: 14, style: 'square',
+        children: [
+          { type: 'text', x: 2, y: 2, text: 'LV 25\nHP 128\nMP  45', color: COLOR.WHITE },
+        ],
+      },
+      {
+        type: 'frame', x: 16, y: 12, width: 14, height: 14, style: 'double',
+        children: [
+          { type: 'text', x: 2, y: 1, text: '攻撃 98\n防御 74\n速さ 52', color: COLOR.BRIGHT_GREEN },
+          {
+            type: 'text', x: 1, y: 8, text: '>', color: COLOR.BRIGHT_RED,
             onMount: (ctx) => {
-              let x = 1;
+              // 2秒ループで「>」の位置を左右に動かす
+              const leftX = 2;
+              const rightX = 7;
+              let x = leftX;
               let dir = 1;
               ctx.addTicker(200, () => {
                 x += dir;
-                if (x >= 6 || x <= 1) dir = -dir;
-                ctx.node.setPosition(x, 8);
+                if (x >= rightX || x <= leftX) dir = -dir;
+                ctx.node.setPosition(x, ctx.node.y);
               });
             },
           },
@@ -69,16 +62,11 @@ export class TestPage extends BasePlaygroundPage {
       },
     ]);
 
-    this.dialogNode = ui.dialog;
-    this.dialogTextNode = ui.dialogText;
-    this.statusLeftNode = ui.statusLeft;
-
     // UIイベントの接続
     const toggleLeftFrameBtn = document.getElementById('toggle-left-frame');
     if (toggleLeftFrameBtn) {
       const onClick = () => {
-        this.statusLeftNode.setVisible(!this.statusLeftNode.visible);
-        this.commander.update();
+        ui.statusLeft.setVisible(!ui.statusLeft.visible);
       };
       toggleLeftFrameBtn.addEventListener('click', onClick);
       this.cleanups.push(() => toggleLeftFrameBtn.removeEventListener('click', onClick));
@@ -94,8 +82,7 @@ export class TestPage extends BasePlaygroundPage {
             : style === 'double'
             ? FRAME_PRESETS.double
             : FRAME_PRESETS.rounded;
-        this.dialogNode.setPattern(pattern);
-        this.commander.update();
+        ui.dialog.setPattern(pattern);
       };
       frameSelect.addEventListener('change', onChange);
       this.cleanups.push(() => frameSelect.removeEventListener('change', onChange));
@@ -121,23 +108,21 @@ export class TestPage extends BasePlaygroundPage {
             fullWidthFont: "bold 13px 'MS Gothic', 'Hiragino Sans', monospace",
           });
         }
-        this.commander.update();
       };
       fontSelect.addEventListener('change', onChange);
       this.cleanups.push(() => fontSelect.removeEventListener('change', onChange));
     }
 
+    const textInput = document.getElementById('text-input') as HTMLTextAreaElement | null;
     if (textInput) {
       const onInput = () => {
-        this.dialogTextNode.setText(textInput.value);
-        this.commander.update();
+        ui.dialogText.setText(textInput.value);
       };
       textInput.addEventListener('input', onInput);
       this.cleanups.push(() => textInput.removeEventListener('input', onInput));
     }
 
     this.commander.clearScreen(COLOR.DARK_BLUE);
-    this.commander.update();
   }
 
   override unmount(): void {
