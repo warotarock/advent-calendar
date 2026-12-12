@@ -9,3 +9,4 @@
 | [fami-buf-gui-v1](https://warotarock.github.io/advent-calendar/2026/fami-buf-gui-v1/) | レトロゲーム機風の256×240画面（8×8ピクセル単位のブロック分割）を高速に描画・部分更新するためのフレームバッファライブラリと、その動作検証用プレイグラウンドです。|
 | [fami-buf-gui-v2](https://warotarock.github.io/advent-calendar/2026/fami-buf-gui-v2/dist-playground/) | 上のものを改良したものです。|
 | [float-racer-v2](https://warotarock.github.io/advent-calendar/2026/float-racer-v2/dist/) | Three.js + React + TypeScript で構築された、レトロSF調の超高速フロートマシン・レースゲームです。 |
+| [html-in-canvas-vtext](https://warotarock.github.io/advent-calendar/2026/html-in-canvas-vtext/) | HTML in Canvasを使ってみたサンプルプログラムです。従来のHTMLの縦書きとの比較ができます。 |
