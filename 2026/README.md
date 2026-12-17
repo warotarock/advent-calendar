@@ -10,3 +10,4 @@
 | [fami-buf-gui-v2](https://warotarock.github.io/advent-calendar/2026/fami-buf-gui-v2/dist-playground/) | 上のものを改良したものです。|
 | [float-racer-v2](https://warotarock.github.io/advent-calendar/2026/float-racer-v2/dist/) | Three.js + React + TypeScript で構築された、レトロSF調の超高速フロートマシン・レースゲームです。 |
 | [html-in-canvas-vtext](https://warotarock.github.io/advent-calendar/2026/html-in-canvas-vtext/) | HTML in Canvasを使ってみたサンプルプログラムです。従来のHTMLの縦書きとの比較ができます。 |
+| [fine-typed-coding](https://warotarock.github.io/advent-calendar/2026/fine-typed-coding/dist/) | Type-StateパターンでWebGPUの初期化、テクスチャの初期化、リソース管理の実装を行ってみた実験です。 |
