@@ -18,7 +18,23 @@ import {
   DEFAULT_MIN_WIDTH_ADAPTIVE_STEP_LENGTH,
   DEFAULT_PLATEAU_PERCENTILE,
   DEFAULT_PLATEAU_STRENGTH,
+  DEFAULT_SG_AUTO_TUNE_CURVATURE_PERCENTILE,
+  DEFAULT_SG_AUTO_TUNE_CURVATURE_RADIUS_RATIO,
+  DEFAULT_SG_AUTO_TUNE_MAX_ITERATIONS,
+  DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_ARC_LENGTH_RATIO,
+  DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_RADIUS,
+  DEFAULT_SG_AUTO_TUNE_MODE,
+  DEFAULT_SG_AUTO_TUNE_REALTIME_QUANTIZE_STEP,
+  DEFAULT_SG_ENABLE_TURN_GUARD,
+  DEFAULT_SG_FULL_APPLY_MAX_TURN_DEG,
+  DEFAULT_SG_ITERATIONS,
+  DEFAULT_SG_MAX_DISPLACEMENT,
+  DEFAULT_SG_MIN_ARC_LENGTH_WINDOW_RATIO,
+  DEFAULT_SG_POLY_ORDER,
+  DEFAULT_SG_SKIP_MIN_TURN_DEG,
+  DEFAULT_SG_WINDOW_RADIUS,
   DEFAULT_SMOOTHING_ITERATIONS,
+  SavitzkyGolayAutoTuneMode,
   DEFAULT_SMOOTHING_MAX_DISPLACEMENT,
   DEFAULT_SMOOTHING_SPATIAL_SIGMA,
   DEFAULT_SMOOTHING_TAUBIN_LAMBDA,
@@ -107,6 +123,26 @@ export interface PlaygroundPipelineDefaults {
     spacingMode: StrokeInterpolationSpacingMode
     widthStepRatio: number
     minStepLength: number
+    savitzkyGolay: {
+      enabled: boolean
+      windowRadius: number
+      polyOrder: number
+      iterations: number
+      maxDisplacement: number
+      enableTurnGuard: boolean
+      fullApplyMaxTurnDeg: number
+      skipMinTurnDeg: number
+      minArcLengthWindowRatio: number
+      autoTune: {
+        mode: SavitzkyGolayAutoTuneMode
+        maxWindowRadius: number
+        maxIterations: number
+        curvatureRadiusRatio: number
+        curvaturePercentile: number
+        maxWindowArcLengthRatio: number
+        realtimeQuantizeStep: number
+      }
+    }
   }
   taper: Required<
     Pick<
@@ -202,6 +238,26 @@ export const DEFAULT_PIPELINE_PARAMS = {
     spacingMode: 'fixed' as StrokeInterpolationSpacingMode,
     widthStepRatio: DEFAULT_WIDTH_STEP_RATIO,
     minStepLength: DEFAULT_MIN_WIDTH_ADAPTIVE_STEP_LENGTH,
+    savitzkyGolay: {
+      enabled: true,
+      windowRadius: DEFAULT_SG_WINDOW_RADIUS,
+      polyOrder: DEFAULT_SG_POLY_ORDER,
+      iterations: DEFAULT_SG_ITERATIONS,
+      maxDisplacement: DEFAULT_SG_MAX_DISPLACEMENT,
+      enableTurnGuard: DEFAULT_SG_ENABLE_TURN_GUARD,
+      fullApplyMaxTurnDeg: DEFAULT_SG_FULL_APPLY_MAX_TURN_DEG,
+      skipMinTurnDeg: DEFAULT_SG_SKIP_MIN_TURN_DEG,
+      minArcLengthWindowRatio: DEFAULT_SG_MIN_ARC_LENGTH_WINDOW_RATIO,
+      autoTune: {
+        mode: DEFAULT_SG_AUTO_TUNE_MODE,
+        maxWindowRadius: DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_RADIUS,
+        maxIterations: DEFAULT_SG_AUTO_TUNE_MAX_ITERATIONS,
+        curvatureRadiusRatio: DEFAULT_SG_AUTO_TUNE_CURVATURE_RADIUS_RATIO,
+        curvaturePercentile: DEFAULT_SG_AUTO_TUNE_CURVATURE_PERCENTILE,
+        maxWindowArcLengthRatio: DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_ARC_LENGTH_RATIO,
+        realtimeQuantizeStep: DEFAULT_SG_AUTO_TUNE_REALTIME_QUANTIZE_STEP,
+      },
+    },
   },
   taper: {
     profileMode: 'bezier',

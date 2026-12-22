@@ -2,6 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { PointerRawPoint } from 'flex-stroke-input'
 import { ViewportTransform } from './canvas-grid'
 
+const MIN_VIEWPORT_SCALE = 0.2
+const MAX_VIEWPORT_SCALE = 50.0
+
 const DEFAULT_VIEWPORT: ViewportTransform = {
   panX: 0,
   panY: 0,
@@ -320,7 +323,7 @@ export function useStrokePointerInput(options: UseStrokePointerInputOptions) {
             if (dAngle < -Math.PI) dAngle += Math.PI * 2
 
             callbacksRef.current.onViewportChange((vp) => {
-              const nextScale = Math.min(8, Math.max(0.2, vp.scale * scaleFactor))
+              const nextScale = Math.min(MAX_VIEWPORT_SCALE, Math.max(MIN_VIEWPORT_SCALE, vp.scale * scaleFactor))
               const actualFactor = nextScale / vp.scale
               const cos = Math.cos(dAngle)
               const sin = Math.sin(dAngle)
@@ -510,7 +513,7 @@ export function useStrokePointerInput(options: UseStrokePointerInputOptions) {
 
       const factor = e.deltaY < 0 ? 1.1 : 0.9
       callbacksRef.current.onViewportChange((vp) => {
-        const nextScale = Math.min(8, Math.max(0.2, vp.scale * factor))
+        const nextScale = Math.min(MAX_VIEWPORT_SCALE, Math.max(MIN_VIEWPORT_SCALE, vp.scale * factor))
         const actualFactor = nextScale / vp.scale
         return {
           ...vp,

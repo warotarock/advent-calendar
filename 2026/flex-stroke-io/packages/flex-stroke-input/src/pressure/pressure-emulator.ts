@@ -10,6 +10,16 @@ export const DEFAULT_SEVERE_NOISE = 0.14
 export const DEFAULT_ACCENT_NOISE = 0.025
 export const DEFAULT_SPIKE_PROBABILITY = 0.12
 export const DEFAULT_EMULATION_TAPER_RATIO: readonly [number, number] = [0.2, 0.2]
+export const DEFAULT_ACCENT_PERIOD = 160
+
+const MIN_EMULATED_PRESSURE = 0.02
+const MAX_EMULATED_PRESSURE = 1.0
+const MIN_ACCENT_PERIOD = 1.0
+const REALTIME_NOISE_MULTIPLIER_SCALE = 2.0
+const REALTIME_SPIKE_DROP_MULTIPLIER = 0.4
+const REALTIME_SPIKE_BOOST_MULTIPLIER = 1.6
+const REALTIME_ACCENT_MIN_MULTIPLIER = 0.6
+const REALTIME_ACCENT_MAX_MULTIPLIER = 1.7
 
 /**
  * 再現性のある軽量な擬似乱数生成器 (Mulberry32)
@@ -54,35 +64,105 @@ function smoothTaperedCurve(t: number, taperInRatio: number, taperOutRatio: numb
 }
 
 /**
- * テストおよび筆圧非対応デバイス（マウス等）での検証向けに、
- * ストローク点列へ擬似的な筆圧プロファイルを付与する。
- *
- * @param points 入力点列
- * @param options エミュレーション設定
- * @returns 筆圧がエミュレートされた新しい点列
+ * リアルタイム入力用の筆圧エミュレーション変換関数を生成する。
+ * 乱数状態と累積弧長を保持し、到着した点の pressure に対して乗算ベースで変換を適用する。
+ * 'raw' および完了後適用の 'smooth-tapered' では入力点の筆圧をそのまま維持する。
  */
-export function emulateStrokePressure(
-  points: readonly PointerRawPoint[],
+export function createRealtimePressureEmulator(
   options: PressureEmulationOptions
-): PointerRawPoint[] {
-  const count = points.length
-  if (count === 0 || options.pattern === 'raw') {
-    return points.map((p) => ({ ...p }))
-  }
-
+): (points: readonly PointerRawPoint[]) => PointerRawPoint[] {
   const rand = createSeededRandom(options.seed ?? DEFAULT_EMULATION_SEED)
   const constantPressure = clamp(
     options.constantPressure ?? DEFAULT_CONSTANT_PRESSURE,
-    0.02,
-    1.0
+    MIN_EMULATED_PRESSURE,
+    MAX_EMULATED_PRESSURE
   )
   const spikeProbability = clamp(
     options.spikeProbability ?? DEFAULT_SPIKE_PROBABILITY,
     0,
     1
   )
-  const [taperInRatio, taperOutRatio] = options.taperRatio ?? DEFAULT_EMULATION_TAPER_RATIO
+  const accentPeriod = Math.max(MIN_ACCENT_PERIOD, options.accentPeriod ?? DEFAULT_ACCENT_PERIOD)
 
+  let lastPoint: PointerRawPoint | null = null
+  let cumulativeArcLength = 0
+
+  return (points: readonly PointerRawPoint[]): PointerRawPoint[] => {
+    if (points.length === 0) {
+      return []
+    }
+    if (options.pattern === 'raw' || options.pattern === 'smooth-tapered') {
+      return points.map((pt) => ({ ...pt }))
+    }
+
+    return points.map((pt) => {
+      if (lastPoint !== null) {
+        cumulativeArcLength += Math.hypot(pt.x - lastPoint.x, pt.y - lastPoint.y)
+      }
+      lastPoint = pt
+
+      let pressure = pt.pressure
+
+      switch (options.pattern) {
+        case 'constant':
+          pressure = constantPressure
+          break
+
+        case 'mild-jitter': {
+          const stdDev = options.noiseLevel ?? DEFAULT_MILD_JITTER_NOISE
+          const jitterFactor = 1 + nextGaussian(rand) * stdDev * REALTIME_NOISE_MULTIPLIER_SCALE
+          pressure = pt.pressure * jitterFactor
+          break
+        }
+
+        case 'severe-noise': {
+          const stdDev = options.noiseLevel ?? DEFAULT_SEVERE_NOISE
+          const jitterFactor = 1 + nextGaussian(rand) * stdDev * REALTIME_NOISE_MULTIPLIER_SCALE
+          const spikeFactor =
+            rand() < spikeProbability
+              ? rand() < 0.5
+                ? REALTIME_SPIKE_DROP_MULTIPLIER
+                : REALTIME_SPIKE_BOOST_MULTIPLIER
+              : 1.0
+          pressure = pt.pressure * jitterFactor * spikeFactor
+          break
+        }
+
+        case 'mid-accent': {
+          const phase = (cumulativeArcLength % accentPeriod) / accentPeriod
+          const wave =
+            REALTIME_ACCENT_MIN_MULTIPLIER +
+            (REALTIME_ACCENT_MAX_MULTIPLIER - REALTIME_ACCENT_MIN_MULTIPLIER) *
+              0.5 *
+              (1 - Math.cos(2 * Math.PI * phase))
+          const stdDev = options.noiseLevel ?? DEFAULT_ACCENT_NOISE
+          const jitterFactor = 1 + nextGaussian(rand) * stdDev * REALTIME_NOISE_MULTIPLIER_SCALE
+          pressure = pt.pressure * wave * jitterFactor
+          break
+        }
+      }
+
+      return {
+        ...pt,
+        pressure: clamp(pressure, MIN_EMULATED_PRESSURE, MAX_EMULATED_PRESSURE),
+      }
+    })
+  }
+}
+
+/**
+ * ストローク完了後に全長をもとに滑らかな入り抜き筆圧プロファイルを適用する。
+ */
+export function applySmoothTaperedPressure(
+  points: readonly PointerRawPoint[],
+  options?: Pick<PressureEmulationOptions, 'taperRatio'>
+): PointerRawPoint[] {
+  const count = points.length
+  if (count === 0) {
+    return []
+  }
+
+  const [taperInRatio, taperOutRatio] = options?.taperRatio ?? DEFAULT_EMULATION_TAPER_RATIO
   const arcLengths = computeCumulativeArcLengths(points)
   const totalLength = arcLengths[count - 1]
 
@@ -94,49 +174,10 @@ export function emulateStrokePressure(
           ? idx / (count - 1)
           : 0.5
 
-    let pressure = pt.pressure
-
-    switch (options.pattern) {
-      case 'constant':
-        pressure = constantPressure
-        break
-
-      case 'smooth-tapered':
-        pressure = smoothTaperedCurve(t, taperInRatio, taperOutRatio)
-        break
-
-      case 'mild-jitter': {
-        const base = smoothTaperedCurve(t, taperInRatio, taperOutRatio)
-        const stdDev = options.noiseLevel ?? DEFAULT_MILD_JITTER_NOISE
-        const noise = nextGaussian(rand) * stdDev
-        pressure = base + noise
-        break
-      }
-
-      case 'severe-noise': {
-        const base = smoothTaperedCurve(t, taperInRatio, taperOutRatio)
-        const stdDev = options.noiseLevel ?? DEFAULT_SEVERE_NOISE
-        const noise = nextGaussian(rand) * stdDev
-        // 偶発的なスパイク（跳ね・抜け）を混入
-        const spike = rand() < spikeProbability ? (rand() < 0.5 ? -0.3 : 0.25) : 0
-        pressure = base + noise + spike
-        break
-      }
-
-      case 'mid-accent': {
-        const base = smoothTaperedCurve(t, taperInRatio, taperOutRatio) * 0.55
-        // 中盤（0.42 ～ 0.58）に急峻な筆圧の盛り上がりを作る
-        const accent = t >= 0.42 && t <= 0.58 ? 0.45 : 0
-        const stdDev = options.noiseLevel ?? DEFAULT_ACCENT_NOISE
-        const jitter = nextGaussian(rand) * stdDev
-        pressure = base + accent + jitter
-        break
-      }
-    }
-
+    const pressure = smoothTaperedCurve(t, taperInRatio, taperOutRatio)
     return {
       ...pt,
-      pressure: clamp(pressure, 0.02, 1.0),
+      pressure: clamp(pressure, MIN_EMULATED_PRESSURE, MAX_EMULATED_PRESSURE),
     }
   })
 }

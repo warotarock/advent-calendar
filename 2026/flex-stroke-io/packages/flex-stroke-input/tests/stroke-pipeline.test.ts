@@ -147,14 +147,13 @@ describe('Unified Stroke Pipeline', () => {
     expect(finalRes.strokes.length).toBeGreaterThanOrEqual(2)
   })
 
-  it('executes all stages consistently in runStrokePipeline (including emulation, styling, and simulateIncremental)', () => {
+  it('executes all stages consistently in runStrokePipeline (including styling and simulateIncremental)', () => {
     const raw: PointerRawPoint[] = []
     for (let i = 0; i <= 30; i++) {
-      raw.push(createPoint(i * 10, Math.sin(i * 0.2) * 30, i, 0.5))
+      raw.push(createPoint(i * 10, Math.sin(i * 0.2) * 30, i, 0.7))
     }
 
     const batchRes = runStrokePipeline(raw, {
-      emulation: { enabled: true, pattern: 'constant', constantPressure: 0.7 },
       rdp: { enabled: true, epsilon: 1.5 },
       split: { enabled: true, minCornerAngleDeg: 70 },
       bilateral: { enabled: true },
@@ -164,8 +163,8 @@ describe('Unified Stroke Pipeline', () => {
       opacity: { enabled: true, baseOpacity: 0.8 },
     })
 
-    expect(batchRes.emulatedPoints.length).toBe(raw.length)
-    expect(batchRes.emulatedPoints[0].pressure).toBeCloseTo(0.7, 2)
+    expect(batchRes.smoothedPoints.length).toBe(raw.length)
+    expect(batchRes.smoothedPoints[0].pressure).toBeCloseTo(0.7, 2)
     expect(batchRes.strokes.length).toBeGreaterThan(0)
     expect(batchRes.strokes[0][0].lineWidth).toBeDefined()
     expect(batchRes.strokes[0][0].opacity).toBeDefined()
@@ -430,5 +429,116 @@ describe('Unified Stroke Pipeline', () => {
     expect(res.strokes.length).toBe(1)
     expect(res.strokes[0].length).toBeGreaterThan(10)
     expect(res.strokes[0][0].lineWidth).toBeGreaterThan(0)
+  })
+
+  it('produces identical vertex-by-vertex results between incremental cursor push/finish and runStrokePipeline', () => {
+    const wave: PointerRawPoint[] = []
+    for (let i = 0; i < 200; i++) {
+      wave.push(createPoint(i * 4, Math.sin(i * 0.08) * 35, i, 0.4 + 0.4 * Math.sin(i * 0.03)))
+    }
+
+    const fixedOpts: StrokePipelineOptions = {
+      smoothing: { enabled: true, spatialSigma: 6.0, iterations: 2 },
+      rdp: { enabled: true, epsilon: 1.2, incremental: { enabled: true, commitWindowLength: 80 } },
+      split: { enabled: true, detectionMode: 'arc-five-point', minCornerAngleDeg: 75 },
+      bilateral: { enabled: true, spatialSigma: 12, rangeSigma: 0.15 },
+      interpolate: {
+        enabled: true,
+        spacingMode: 'fixed',
+        stepLength: 8,
+        maxAnglePerStepDeg: 30,
+        savitzkyGolay: {
+          enabled: true,
+          windowRadius: 24,
+          polyOrder: 3,
+          iterations: 1,
+          enableTurnGuard: true,
+        },
+      },
+      taper: { enabled: true, applyUnit: 'group' },
+    }
+
+    const state = createStrokePipelineState()
+    for (let i = 0; i < wave.length; i++) {
+      const stepRes = pushStrokePipeline(state, [wave[i]], fixedOpts)
+      const seg = stepRes.strokes[0]
+      for (let j = 0; j < seg.length; j++) {
+        expect(Number.isFinite(seg[j].x)).toBe(true)
+        expect(Number.isFinite(seg[j].y)).toBe(true)
+      }
+    }
+    const pushedFinal = finishStrokePipeline(state, fixedOpts)
+    const simFinal = runStrokePipeline(wave, { ...fixedOpts, simulateIncremental: true })
+    expect(pushedFinal.strokes.length).toBe(simFinal.strokes.length)
+    expect(pushedFinal.strokes[0].length).toBe(simFinal.strokes[0].length)
+    for (let j = 0; j < pushedFinal.strokes[0].length; j++) {
+      expect(pushedFinal.strokes[0][j].x).toBeCloseTo(simFinal.strokes[0][j].x, 10)
+      expect(pushedFinal.strokes[0][j].y).toBeCloseTo(simFinal.strokes[0][j].y, 10)
+      expect(pushedFinal.strokes[0][j].pressure).toBeCloseTo(simFinal.strokes[0][j].pressure, 10)
+    }
+
+    // 複数コーナーを含む長ストロークで確定セグメント昇格が発生しても全セグメント・全頂点が厳密一致すること
+    const zigzag: PointerRawPoint[] = []
+    let idx = 0
+    for (let i = 0; i <= 25; i++) zigzag.push(createPoint(i * 6, 0, idx++, 0.7))
+    for (let i = 1; i <= 25; i++) zigzag.push(createPoint(150, i * 6, idx++, 0.7))
+    for (let i = 1; i <= 25; i++) zigzag.push(createPoint(150 + i * 6, 150, idx++, 0.7))
+    for (let i = 1; i <= 25; i++) zigzag.push(createPoint(300, 150 + i * 6, idx++, 0.7))
+
+    const zigState = createStrokePipelineState()
+    let zigLastPush
+    for (let i = 0; i < zigzag.length; i++) {
+      zigLastPush = pushStrokePipeline(zigState, [zigzag[i]], fixedOpts)
+    }
+    expect(zigLastPush!.corners.length).toBe(3)
+    expect(zigLastPush!.strokes.length).toBe(4)
+    const zigFinal = finishStrokePipeline(zigState, fixedOpts)
+    const zigSim = runStrokePipeline(zigzag, { ...fixedOpts, simulateIncremental: true })
+    expect(zigFinal.corners.length).toBe(3)
+    expect(zigFinal.strokes.length).toBe(4)
+    for (let s = 0; s < zigFinal.strokes.length; s++) {
+      expect(zigFinal.strokes[s].length).toBe(zigSim.strokes[s].length)
+      for (let j = 0; j < zigFinal.strokes[s].length; j++) {
+        expect(zigFinal.strokes[s][j].x).toBeCloseTo(zigSim.strokes[s][j].x, 10)
+        expect(zigFinal.strokes[s][j].y).toBeCloseTo(zigSim.strokes[s][j].y, 10)
+        expect(zigFinal.strokes[s][j].pressure).toBeCloseTo(zigSim.strokes[s][j].pressure, 10)
+      }
+    }
+
+    // width-adaptive + SG でも確定カーソル前進が全頂点レベルで厳密一致すること
+    const adaptiveOpts: StrokePipelineOptions = {
+      ...fixedOpts,
+      interpolate: {
+        enabled: true,
+        spacingMode: 'width-adaptive',
+        widthStepRatio: 0.25,
+        minStepLength: 2.0,
+        savitzkyGolay: {
+          enabled: true,
+          windowRadius: 24,
+          polyOrder: 3,
+          iterations: 1,
+          enableTurnGuard: true,
+        },
+      },
+      width: { enabled: true, baseLineWidth: 20, useProfileFactor: false },
+    }
+    const adaptiveState = createStrokePipelineState()
+    for (let i = 0; i < wave.length; i++) {
+      const res = pushStrokePipeline(adaptiveState, [wave[i]], adaptiveOpts)
+      expect(res.strokes.length).toBeGreaterThan(0)
+    }
+    const adaptiveFinal = finishStrokePipeline(adaptiveState, adaptiveOpts)
+    const adaptiveSim = runStrokePipeline(wave, { ...adaptiveOpts, simulateIncremental: true })
+    expect(adaptiveFinal.strokes.length).toBe(adaptiveSim.strokes.length)
+    expect(adaptiveFinal.strokes[0].length).toBe(adaptiveSim.strokes[0].length)
+    for (let j = 0; j < adaptiveFinal.strokes[0].length; j++) {
+      expect(adaptiveFinal.strokes[0][j].x).toBeCloseTo(adaptiveSim.strokes[0][j].x, 10)
+      expect(adaptiveFinal.strokes[0][j].y).toBeCloseTo(adaptiveSim.strokes[0][j].y, 10)
+      expect(adaptiveFinal.strokes[0][j].lineWidth!).toBeCloseTo(
+        adaptiveSim.strokes[0][j].lineWidth!,
+        10
+      )
+    }
   })
 })

@@ -7,7 +7,7 @@ import {
   CornerDetectionMode,
   createViewScaledStrokePipelineOptions,
   getBaseUnitPx,
-  PressureEmulationOptions,
+  SavitzkyGolayAutoTuneMode,
   StrokeInterpolationSpacingMode,
   StrokePipelineOptions,
   StrokeProfileMode,
@@ -63,6 +63,19 @@ export interface SharedPipelineSettings {
   spacingMode: StrokeInterpolationSpacingMode
   widthStepRatio: number
   minStepLength: number
+  sgEnabled: boolean
+  sgWindowRadius: number
+  sgPolyOrder: number
+  sgIterations: number
+  sgMaxDisplacement: number
+  sgEnableTurnGuard: boolean
+  sgFullApplyMaxTurnDeg: number
+  sgSkipMinTurnDeg: number
+  sgMinArcLengthWindowRatio: number
+  sgAutoTuneMode: SavitzkyGolayAutoTuneMode
+  sgAutoTuneMaxWindowRadius: number
+  sgAutoTuneMaxIterations: number
+  sgAutoTuneCurvatureRadiusRatio: number
 
   // 入り抜きプロファイル正規化
   taperEnabled: boolean
@@ -123,6 +136,23 @@ export const DEFAULT_SHARED_PIPELINE_SETTINGS: SharedPipelineSettings = {
   spacingMode: DEFAULT_PIPELINE_PARAMS.interpolate.spacingMode,
   widthStepRatio: DEFAULT_PIPELINE_PARAMS.interpolate.widthStepRatio,
   minStepLength: DEFAULT_PIPELINE_PARAMS.interpolate.minStepLength,
+  sgEnabled: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.enabled,
+  sgWindowRadius: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.windowRadius,
+  sgPolyOrder: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.polyOrder,
+  sgIterations: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.iterations,
+  sgMaxDisplacement: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.maxDisplacement,
+  sgEnableTurnGuard: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.enableTurnGuard,
+  sgFullApplyMaxTurnDeg: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.fullApplyMaxTurnDeg,
+  sgSkipMinTurnDeg: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.skipMinTurnDeg,
+  sgMinArcLengthWindowRatio:
+    DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.minArcLengthWindowRatio,
+  sgAutoTuneMode: DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.mode,
+  sgAutoTuneMaxWindowRadius:
+    DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.maxWindowRadius,
+  sgAutoTuneMaxIterations:
+    DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.maxIterations,
+  sgAutoTuneCurvatureRadiusRatio:
+    DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.curvatureRadiusRatio,
 
   taperEnabled: true,
   profileMode: DEFAULT_PIPELINE_PARAMS.taper.profileMode,
@@ -207,7 +237,7 @@ function loadInitialSettings(): SharedPipelineSettings {
 }
 
 export interface BuildSharedPipelineOptionsExtras {
-  emulation?: PressureEmulationOptions & { enabled?: boolean }
+  taperEnabled?: boolean
   width?: ApplyWidthOptions
   opacity?: ApplyOpacityOptions
   minAdaptiveStepWorld?: number
@@ -240,9 +270,13 @@ export function buildSharedStrokePipelineOptions(
       arcFivePointLocalCentroidRadius: settings.arcFivePointLocalCentroidRadius,
       bilateralSpatialSigma: settings.spatialSigma,
       interpolationStepLength: settings.interpolationStepLength,
+      savitzkyGolayWindowRadius: settings.sgWindowRadius,
+      savitzkyGolayMaxDisplacement: settings.sgMaxDisplacement,
+      savitzkyGolayAutoTuneMaxWindowRadius: settings.sgAutoTuneMaxWindowRadius,
+      savitzkyGolayAutoTuneRealtimeQuantizeStep:
+        DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.realtimeQuantizeStep,
     },
     {
-      emulation: extras?.emulation,
       smoothing: {
         enabled: settings.smoothingEnabled,
         iterations: settings.smoothingIterations,
@@ -287,9 +321,28 @@ export function buildSharedStrokePipelineOptions(
         spacingMode: settings.spacingMode,
         widthStepRatio: settings.widthStepRatio,
         minStepLength: Math.max(minAdaptiveStepWorld, settings.minStepLength),
+        savitzkyGolay: {
+          enabled: settings.sgEnabled,
+          polyOrder: settings.sgPolyOrder,
+          iterations: settings.sgIterations,
+          lockEndpoints: true,
+          enableTurnGuard: settings.sgEnableTurnGuard,
+          fullApplyMaxTurnDeg: settings.sgFullApplyMaxTurnDeg,
+          skipMinTurnDeg: settings.sgSkipMinTurnDeg,
+          minArcLengthWindowRatio: settings.sgMinArcLengthWindowRatio,
+          autoTune: {
+            mode: settings.sgAutoTuneMode,
+            maxIterations: settings.sgAutoTuneMaxIterations,
+            curvatureRadiusRatio: settings.sgAutoTuneCurvatureRadiusRatio,
+            curvaturePercentile:
+              DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.curvaturePercentile,
+            maxWindowArcLengthRatio:
+              DEFAULT_PIPELINE_PARAMS.interpolate.savitzkyGolay.autoTune.maxWindowArcLengthRatio,
+          },
+        },
       },
       taper: {
-        enabled: settings.taperEnabled,
+        enabled: extras?.taperEnabled ?? settings.taperEnabled,
         profileMode: settings.profileMode,
         bezierPreset: settings.bezierPreset,
         applyUnit: settings.taperApplyUnit,

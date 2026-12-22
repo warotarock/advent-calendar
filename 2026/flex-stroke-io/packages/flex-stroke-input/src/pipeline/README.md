@@ -16,5 +16,6 @@
 ## ファイル一覧
 
 - [stroke-pipeline.ts](./stroke-pipeline.ts): `createStrokePipelineState`、`resetStrokePipelineState`、`pushStrokePipeline`、`finishStrokePipeline`、`runStrokePipeline` の実装。
+- [stage-cursor.ts](./stage-cursor.ts): 各ステージの確定インデックス（カーソル）に基づき、Stage 2〜Stage 5 を一括・増分共通の単一経路で進行させる内部モジュール。
 - [view-scale.ts](./view-scale.ts): ビューのズーム倍率に応じた距離パラメータの一括換算ヘルパー（`scaleStrokePipelineOptions`、`createViewScaledStrokePipelineOptions`）。
 - [types.ts](./types.ts): `StrokePipelineState`、`StrokePipelineOptions`、`StrokePipelineResult` およびデフォルト定数の型定義。

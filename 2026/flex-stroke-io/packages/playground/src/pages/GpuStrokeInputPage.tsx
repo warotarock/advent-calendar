@@ -55,7 +55,7 @@ const INITIAL_VIEWPORT: ViewportTransform = {
   rotation: 0,
 }
 
-const MIN_POINTER_MOVE_THRESHOLD_WORLD = 0.1
+const MIN_POINTER_MOVE_THRESHOLD_WORLD = 0.01
 const MIN_WIDTH_ADAPTIVE_STEP_WORLD = 0.05
 const DEFAULT_SMUDGE_RATIO = 0.5
 const DEFAULT_SURFACE_TEXTURE_STRENGTH = 0.35
@@ -144,6 +144,7 @@ export const GpuStrokeInputPage: React.FC = () => {
   const buildScaledStrokeContext = useCallback(
     (targetScale: number): ViewScaledStrokeContext => {
       const pipelineOptions = buildSharedStrokePipelineOptions(settings, targetScale, {
+        taperEnabled: applyToWidth || applyToOpacity,
         width: {
           enabled: applyToWidth,
           baseLineWidth,
@@ -1057,6 +1058,28 @@ export const GpuStrokeInputPage: React.FC = () => {
               </FormControlWithHelp>
             </>
           )}
+
+          <FormControlWithHelp
+            label="サンプリング後平滑化"
+            helpText="Catmull-Rom 補間曲線の均等弧長点列に対して Savitzky-Golay 平滑化を適用するかを切り替えます。詳細パラメータは「ストローク入力パイプライン」ページで調整できます。"
+          >
+            <div className="pipeline-btn-group">
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${!settings.sgEnabled ? 'active' : ''}`}
+                onClick={() => updateSetting('sgEnabled', false)}
+              >
+                なし
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${settings.sgEnabled ? 'active' : ''}`}
+                onClick={() => updateSetting('sgEnabled', true)}
+              >
+                Savitzky-Golay
+              </button>
+            </div>
+          </FormControlWithHelp>
 
           <FormControlWithHelp
             label="入り抜き方式"

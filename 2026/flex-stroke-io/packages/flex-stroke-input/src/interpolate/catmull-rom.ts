@@ -1,8 +1,15 @@
 import { PointerRawPoint } from '../types'
 import {
+  estimateAutoTunedSavitzkyGolayParams,
+  resolveSavitzkyGolayParams,
+  updateSavitzkyGolayFilter,
+} from './savitzky-golay'
+import {
   CatmullRomCurveType,
   CatmullRomInterpolationOptions,
   CatmullRomStepLengthResolver,
+  SavitzkyGolayOptions,
+  SavitzkyGolaySegmentMetrics,
 } from './types'
 
 export const DEFAULT_INTERPOLATION_STEP_LENGTH = 4.0
@@ -12,7 +19,7 @@ export const DEFAULT_MIN_INTERPOLATION_STEPS = 12
 export const DEFAULT_ADAPTIVE_MIN_SUBDIVISIONS = 8
 export const DEFAULT_ADAPTIVE_MAX_SUBDIVISIONS = 64
 export const DEFAULT_ADAPTIVE_SUBDIVISION_LENGTH = 3.0
-const MIN_SUBDIVISION_TARGET_LENGTH = 0.5
+const MIN_SUBDIVISION_TARGET_LENGTH = 0.02
 const MIN_DIRECTION_SEGMENT_EPSILON = 1e-6
 const TABLE_PARAMETER_EPSILON = 1e-7
 
@@ -33,6 +40,12 @@ export const MAX_MIN_END_STEP_RATIO = 0.9
 const MIN_POINT_DISTANCE_EPSILON = 1e-4
 
 /**
+ * 均等間隔で Savitzky-Golay 平滑化した点列から弧長テーブルを再構築する際の1区間あたり分割数。
+ * 既に細かい等間隔で再サンプル済みのため、少ない分割数でサブピクセル精度が得られる。
+ */
+const SG_REBUILD_SUBDIVISIONS_PER_SEGMENT = 4
+
+/**
  * ループ内で終端直前のサンプリングを打ち切る最小残余弧長の下限。
  * enableMinSteps による最小分割数確保が優先される段階や minEndStepRatio = 0 の場合の数値重複ガードとして機能する。
  */
@@ -43,11 +56,13 @@ interface Point2D {
   y: number
 }
 
-interface ArcTableSample {
+export interface ArcTableSample {
   segIdx: number
   u: number
   s: number
   cumAngle: number
+  pos: Point2D
+  dirAngle: number | null
 }
 
 /**
@@ -60,6 +75,8 @@ export interface CatmullRomArcTable {
   totalArcLength: number
   getControlPoint: (idx: number) => Point2D
   alpha: number
+  /** 入力点列の各インデックス時点における cleanPoints 要素数（増分更新時の確定位置対応用） */
+  rawToCleanCount?: number[]
 }
 
 function normalizeAngleDiffAbs(a: number, b: number): number {
@@ -93,33 +110,80 @@ function lerpOptional(a: number | undefined, b: number | undefined, t: number): 
 }
 
 /**
- * 連続する同一座標点を除去する（ゼロ除算防止、始点・終点は保持）
+ * 連続する同一座標点を除去する（ゼロ除算防止、始点・終点は保持）。
+ * 既存の確定プレフィックスがある場合は keepRawCount 以降のみを増分処理する。
  */
-function deduplicatePoints(points: readonly PointerRawPoint[]): PointerRawPoint[] {
+function deduplicatePointsWithMapping(
+  points: readonly PointerRawPoint[],
+  existingClean?: readonly PointerRawPoint[],
+  existingMapping?: readonly number[],
+  keepRawCount = 0
+): { cleanPoints: PointerRawPoint[]; rawToCleanCount: number[] } {
   const n = points.length
-  if (n <= 2) {
-    return points.map((p) => ({ ...p }))
+  if (n === 0) {
+    return { cleanPoints: [], rawToCleanCount: [] }
+  }
+  if (n === 1) {
+    return { cleanPoints: [{ ...points[0] }], rawToCleanCount: [1] }
+  }
+  if (n === 2) {
+    return {
+      cleanPoints: [{ ...points[0] }, { ...points[1] }],
+      rawToCleanCount: [1, 2],
+    }
   }
 
-  const result: PointerRawPoint[] = [{ ...points[0] }]
-  for (let i = 1; i < n - 1; i++) {
+  let result: PointerRawPoint[]
+  let mapping: number[]
+  let startRawIdx: number
+
+  if (
+    existingClean &&
+    existingMapping &&
+    keepRawCount >= 2 &&
+    keepRawCount < n &&
+    existingMapping.length >= keepRawCount
+  ) {
+    const keepCleanCount = existingMapping[keepRawCount - 1]
+    if (keepCleanCount >= 1 && keepCleanCount <= existingClean.length) {
+      result = existingClean.slice(0, keepCleanCount)
+      mapping = existingMapping.slice(0, keepRawCount)
+      startRawIdx = keepRawCount
+    } else {
+      result = [{ ...points[0] }]
+      mapping = [1]
+      startRawIdx = 1
+    }
+  } else {
+    result = [{ ...points[0] }]
+    mapping = [1]
+    startRawIdx = 1
+  }
+
+  for (let i = startRawIdx; i < n - 1; i++) {
     const prev = result[result.length - 1]
     const curr = points[i]
-    if (Math.hypot(curr.x - prev.x, curr.y - prev.y) >= 1e-4) {
+    if (Math.hypot(curr.x - prev.x, curr.y - prev.y) >= MIN_POINT_DISTANCE_EPSILON) {
       result.push({ ...curr })
     }
+    mapping.push(result.length)
   }
 
   const last = points[n - 1]
   const prev = result[result.length - 1]
-  if (Math.hypot(last.x - prev.x, last.y - prev.y) >= 1e-4) {
+  if (Math.hypot(last.x - prev.x, last.y - prev.y) >= MIN_POINT_DISTANCE_EPSILON) {
     result.push({ ...last })
   } else if (result.length > 1) {
     // 終点と直前点が重なっている場合は終点属性で上書き
     result[result.length - 1] = { ...last }
   }
+  mapping.push(result.length)
 
-  return result
+  return { cleanPoints: result, rawToCleanCount: mapping }
+}
+
+function deduplicatePoints(points: readonly PointerRawPoint[]): PointerRawPoint[] {
+  return deduplicatePointsWithMapping(points).cleanPoints
 }
 
 /**
@@ -268,28 +332,49 @@ function evaluateArcTableSample(
   return evaluateArcTableAtSegmentU(arcTable, targetSegIdx, targetU)
 }
 
+function findArcTableSampleIndexAtS(
+  table: readonly ArcTableSample[],
+  targetS: number
+): number {
+  const len = table.length
+  if (len <= 2 || targetS <= 0) {
+    return 0
+  }
+  let low = 0
+  let high = len - 2
+  while (low < high) {
+    const mid = (low + high + 1) >> 1
+    if (table[mid].s <= targetS) {
+      low = mid
+    } else {
+      high = mid - 1
+    }
+  }
+  return low
+}
+
 /**
- * 弧長テーブル上の均等弧長サンプル点の筆圧配列を抽出する。
- * 動的ステップによる点密度の偏りを受けずに代表筆圧（パーセンタイル）を算出するために使用する。
+ * Catmull-Rom 弧長テーブルから均等弧長間隔（全長整数等分）の点列をサンプリングする。
+ * 代表筆圧パーセンタイル算出など、全長に対する均等標本が必要な用途で使用する。
  */
-export function sampleCatmullRomUniformPressures(
+export function sampleCatmullRomUniformPoints(
   arcTable: CatmullRomArcTable,
   sampleSpacing: number
-): number[] {
+): PointerRawPoint[] {
   const { cleanPoints, table, totalArcLength } = arcTable
   if (cleanPoints.length === 0) {
     return []
   }
   if (cleanPoints.length === 1 || totalArcLength < MIN_POINT_DISTANCE_EPSILON) {
-    return cleanPoints.map((p) => p.pressure)
+    return cleanPoints.map((p) => ({ ...p }))
   }
 
   const effectiveSpacing = Math.max(MIN_SUBDIVISION_TARGET_LENGTH, sampleSpacing)
   const steps = Math.max(2, Math.round(totalArcLength / effectiveSpacing))
   const actualStep = totalArcLength / steps
-  const pressures: number[] = new Array(steps + 1)
-  pressures[0] = cleanPoints[0].pressure
-  pressures[steps] = cleanPoints[cleanPoints.length - 1].pressure
+  const points: PointerRawPoint[] = new Array(steps + 1)
+  points[0] = { ...cleanPoints[0] }
+  points[steps] = { ...cleanPoints[cleanPoints.length - 1] }
 
   let tableIdx = 0
   const tableLen = table.length
@@ -302,34 +387,373 @@ export function sampleCatmullRomUniformPressures(
     const next = table[tableIdx + 1]
     const segDiff = next.s - curr.s
     const frac = segDiff > TABLE_PARAMETER_EPSILON ? (targetS - curr.s) / segDiff : 0
-    pressures[k] = evaluateArcTableSample(arcTable, curr, next, frac).pressure
+    points[k] = evaluateArcTableSample(arcTable, curr, next, frac)
   }
 
-  return pressures
+  return points
 }
 
 /**
- * 入力点列から Catmull-Rom スプラインの弧長・偏向角ルックアップテーブルを構築する。
+ * 弧長テーブル上の均等弧長サンプル点の筆圧配列を抽出する。
+ * 動的ステップによる点密度の偏りを受けずに代表筆圧（パーセンタイル）を算出するために使用する。
  */
-export function buildCatmullRomArcTable(
-  points: readonly PointerRawPoint[],
-  options?: CatmullRomInterpolationOptions
-): CatmullRomArcTable {
-  const cleanPoints = deduplicatePoints(points)
-  const n = cleanPoints.length
-  const alpha = getAlpha(options?.curveType ?? DEFAULT_CURVE_TYPE)
+export function sampleCatmullRomUniformPressures(
+  arcTable: CatmullRomArcTable,
+  sampleSpacing: number
+): number[] {
+  return sampleCatmullRomUniformPoints(arcTable, sampleSpacing).map((p) => p.pressure)
+}
 
-  if (n <= 1) {
-    return {
-      cleanPoints,
-      table: n === 1 ? [{ segIdx: 0, u: 0, s: 0, cumAngle: 0 }] : [],
-      totalArcLength: 0,
-      getControlPoint: () => (cleanPoints[0] ? { x: cleanPoints[0].x, y: cleanPoints[0].y } : { x: 0, y: 0 }),
-      alpha,
+/**
+ * 固定ピッチ step で始点から前進サンプリングした点列を増分更新する。
+ * 終端の余りが 0.5 * step 未満にならないよう s <= totalArcLength - 0.5 * step まで配置した上で終点を追加するため、
+ * 終端より十分手前の確定弧長領域ではサンプル位置もインデックスも不変となる。
+ */
+function updateForwardUniformPointsFromArcTable(
+  arcTable: CatmullRomArcTable,
+  step: number,
+  targetPoints: PointerRawPoint[],
+  stableArcLength: number
+): number {
+  const { cleanPoints, table, totalArcLength } = arcTable
+  const n = cleanPoints.length
+  if (n === 0) {
+    targetPoints.length = 0
+    return 0
+  }
+  if (n === 1 || totalArcLength < MIN_POINT_DISTANCE_EPSILON) {
+    targetPoints.length = 1
+    targetPoints[0] = { ...cleanPoints[0] }
+    return 0
+  }
+
+  const maxInteriorS = totalArcLength - 0.5 * step
+  const interiorCount = maxInteriorS >= step ? Math.floor(maxInteriorS / step) + 1 : 1
+  const totalCount = interiorCount + 1
+
+  // 既に targetPoints に入っている確定可能な内部点数（前回の終点要素 targetPoints.length - 1 は除外）
+  const safeStableS = Math.min(stableArcLength - 0.5 * step, totalArcLength - 1.5 * step)
+  const prevReusableLimit = Math.max(0, targetPoints.length - 1)
+  const stableUniformCount =
+    safeStableS >= 0
+      ? Math.min(prevReusableLimit, Math.min(interiorCount, Math.floor(safeStableS / step) + 1))
+      : 0
+
+  targetPoints.length = totalCount
+  if (stableUniformCount === 0) {
+    targetPoints[0] = { ...cleanPoints[0] }
+  }
+
+  const startK = Math.max(1, stableUniformCount)
+  if (startK < interiorCount) {
+    let tableIdx = findArcTableSampleIndexAtS(table, startK * step)
+    const tableLen = table.length
+    for (let k = startK; k < interiorCount; k++) {
+      const targetS = k * step
+      while (tableIdx < tableLen - 2 && table[tableIdx + 1].s < targetS) {
+        tableIdx++
+      }
+      const curr = table[tableIdx]
+      const next = table[tableIdx + 1]
+      const segDiff = next.s - curr.s
+      const frac = segDiff > TABLE_PARAMETER_EPSILON ? (targetS - curr.s) / segDiff : 0
+      targetPoints[k] = evaluateArcTableSample(arcTable, curr, next, frac)
     }
   }
 
-  // 始端・終端の仮想外挿点を生成（境界制御点が指定されている場合は優先使用）
+  targetPoints[totalCount - 1] = { ...cleanPoints[n - 1] }
+  return stableUniformCount
+}
+
+/**
+ * Stage 4 の Savitzky-Golay 増分更新カーソル状態
+ */
+export interface CatmullRomSavitzkyGolayState {
+  sampleSpacing: number
+  uniformPoints: PointerRawPoint[]
+  smoothedUniformPoints: PointerRawPoint[]
+  sgFrozenCount: number
+  rebuiltArcTable: CatmullRomArcTable | null
+  appliedWindowRadius: number
+  appliedIterations: number
+}
+
+export function createCatmullRomSavitzkyGolayState(): CatmullRomSavitzkyGolayState {
+  return {
+    sampleSpacing: 0,
+    uniformPoints: [],
+    smoothedUniformPoints: [],
+    sgFrozenCount: 0,
+    rebuiltArcTable: null,
+    appliedWindowRadius: 0,
+    appliedIterations: 0,
+  }
+}
+
+export function resetCatmullRomSavitzkyGolayState(state: CatmullRomSavitzkyGolayState): void {
+  state.sampleSpacing = 0
+  state.uniformPoints.length = 0
+  state.smoothedUniformPoints.length = 0
+  state.sgFrozenCount = 0
+  state.rebuiltArcTable = null
+  state.appliedWindowRadius = 0
+  state.appliedIterations = 0
+}
+
+/**
+ * Catmull-Rom 弧長テーブルの確定弧長位置に基づき、前進等間隔サンプリング・Savitzky-Golay 平滑化・
+ * 再構築弧長テーブル更新をすべて確定インデックス以降のみ増分実行する。
+ */
+export function updateCatmullRomWithSavitzkyGolay(
+  state: CatmullRomSavitzkyGolayState,
+  arcTable: CatmullRomArcTable,
+  baseStableArcLength: number,
+  savitzkyGolayOptions?: SavitzkyGolayOptions,
+  rebuildOptions?: CatmullRomInterpolationOptions,
+  isFinish = true
+): {
+  arcTable: CatmullRomArcTable
+  stableSegmentCount: number
+  applied: boolean
+  parametersChanged: boolean
+  metrics: SavitzkyGolaySegmentMetrics
+} {
+  if (!savitzkyGolayOptions?.enabled) {
+    return {
+      arcTable,
+      stableSegmentCount: 0,
+      applied: false,
+      parametersChanged: false,
+      metrics: {
+        windowRadius: 0,
+        iterations: 0,
+        applied: false,
+        autoTuned: false,
+      },
+    }
+  }
+
+  const params = resolveSavitzkyGolayParams(savitzkyGolayOptions)
+  const { cleanPoints, totalArcLength } = arcTable
+  if (cleanPoints.length <= 1 || totalArcLength < MIN_POINT_DISTANCE_EPSILON) {
+    return {
+      arcTable,
+      stableSegmentCount: 0,
+      applied: false,
+      parametersChanged: false,
+      metrics: {
+        windowRadius: params.windowRadius,
+        iterations: params.iterations,
+        applied: false,
+        autoTuned: false,
+      },
+    }
+  }
+
+  if (
+    params.minArcLengthWindowRatio > 0 &&
+    totalArcLength < params.windowRadius * params.minArcLengthWindowRatio
+  ) {
+    return {
+      arcTable,
+      stableSegmentCount: 0,
+      applied: false,
+      parametersChanged: false,
+      metrics: {
+        windowRadius: params.windowRadius,
+        iterations: params.iterations,
+        applied: false,
+        autoTuned: false,
+      },
+    }
+  }
+
+  const step = Math.max(MIN_SUBDIVISION_TARGET_LENGTH, params.sampleSpacing)
+  if (state.sampleSpacing !== step) {
+    resetCatmullRomSavitzkyGolayState(state)
+    state.sampleSpacing = step
+  }
+
+  const stableUniformCount = updateForwardUniformPointsFromArcTable(
+    arcTable,
+    step,
+    state.uniformPoints,
+    baseStableArcLength
+  )
+  if (state.uniformPoints.length <= params.polyOrder + 1) {
+    return {
+      arcTable,
+      stableSegmentCount: 0,
+      applied: false,
+      parametersChanged: false,
+      metrics: {
+        windowRadius: params.windowRadius,
+        iterations: params.iterations,
+        applied: false,
+        autoTuned: false,
+      },
+    }
+  }
+
+  const autoTuneMode = savitzkyGolayOptions.autoTune?.mode ?? 'off'
+  const shouldAutoTune =
+    autoTuneMode === 'realtime' || (autoTuneMode === 'on-finish' && isFinish)
+
+  let effectiveWindowRadius = params.windowRadius
+  let effectiveIterations = params.iterations
+  if (shouldAutoTune) {
+    const tuned = estimateAutoTunedSavitzkyGolayParams(
+      state.uniformPoints,
+      step,
+      totalArcLength,
+      params,
+      savitzkyGolayOptions.autoTune,
+      autoTuneMode === 'realtime' && !isFinish
+    )
+    effectiveWindowRadius = tuned.windowRadius
+    effectiveIterations = tuned.iterations
+  }
+
+  const parametersChanged =
+    state.appliedWindowRadius > 0 &&
+    (Math.abs(state.appliedWindowRadius - effectiveWindowRadius) > TABLE_PARAMETER_EPSILON ||
+      state.appliedIterations !== effectiveIterations)
+
+  if (parametersChanged) {
+    state.sgFrozenCount = 0
+    state.rebuiltArcTable = null
+  }
+  state.appliedWindowRadius = effectiveWindowRadius
+  state.appliedIterations = effectiveIterations
+
+  const effectiveHalfWindow = Math.max(2, Math.round(effectiveWindowRadius / step))
+  const fullWindowSize = 2 * effectiveHalfWindow + 1
+  if (state.sgFrozenCount > stableUniformCount || state.uniformPoints.length < fullWindowSize) {
+    state.sgFrozenCount = 0
+    state.rebuiltArcTable = null
+  }
+
+  const effectiveSgOptions: SavitzkyGolayOptions = shouldAutoTune
+    ? {
+        ...savitzkyGolayOptions,
+        windowRadius: effectiveWindowRadius,
+        iterations: effectiveIterations,
+      }
+    : savitzkyGolayOptions
+
+  const prevSgFrozen = state.sgFrozenCount
+  const lookaheadSamples = updateSavitzkyGolayFilter(
+    state.uniformPoints,
+    state.smoothedUniformPoints,
+    prevSgFrozen,
+    effectiveSgOptions,
+    effectiveHalfWindow
+  )
+
+  const nextSgFrozen =
+    state.uniformPoints.length >= fullWindowSize
+      ? Math.max(prevSgFrozen, Math.max(0, stableUniformCount - lookaheadSamples))
+      : 0
+  state.sgFrozenCount = nextSgFrozen
+
+  const rebuilt = updateCatmullRomArcTable(
+    state.rebuiltArcTable,
+    state.smoothedUniformPoints,
+    prevSgFrozen,
+    {
+      ...rebuildOptions,
+      leadInPoint: undefined,
+      leadOutPoint: undefined,
+      subdivisionMode: 'fixed',
+      subdivisionsPerSegment: SG_REBUILD_SUBDIVISIONS_PER_SEGMENT,
+    }
+  )
+  state.rebuiltArcTable = rebuilt.arcTable
+
+  return {
+    arcTable: rebuilt.arcTable,
+    stableSegmentCount: rebuilt.stableSegmentCount,
+    applied: true,
+    parametersChanged,
+    metrics: {
+      windowRadius: effectiveWindowRadius,
+      iterations: effectiveIterations,
+      applied: true,
+      autoTuned: shouldAutoTune,
+    },
+  }
+}
+
+/**
+ * Catmull-Rom 弧長テーブルを等間隔サンプリングして Savitzky-Golay 座標平滑化を適用し、
+ * 最終リサンプリング用の新しい弧長テーブルを再構築して返す。
+ */
+export function smoothCatmullRomArcTableWithSavitzkyGolay(
+  arcTable: CatmullRomArcTable,
+  savitzkyGolayOptions?: SavitzkyGolayOptions,
+  rebuildOptions?: CatmullRomInterpolationOptions
+): CatmullRomArcTable {
+  const state = createCatmullRomSavitzkyGolayState()
+  return updateCatmullRomWithSavitzkyGolay(
+    state,
+    arcTable,
+    0,
+    savitzkyGolayOptions,
+    rebuildOptions
+  ).arcTable
+}
+
+/**
+ * 既存の Catmull-Rom 弧長テーブルに対し、確定済みの先頭制御点（stableInputCount 個）から決まる
+ * 不変セグメントを保持したまま、未確定の末尾制御点区間のみを巻き戻して増分更新する。
+ */
+export function updateCatmullRomArcTable(
+  existing: CatmullRomArcTable | null,
+  points: readonly PointerRawPoint[],
+  stableInputCount: number,
+  options?: CatmullRomInterpolationOptions
+): {
+  arcTable: CatmullRomArcTable
+  stableSegmentCount: number
+  stableArcLength: number
+} {
+  const alpha = getAlpha(options?.curveType ?? DEFAULT_CURVE_TYPE)
+  const prevRawCount = existing?.rawToCleanCount?.length ?? 0
+  const safeKeepRawCount =
+    existing && existing.alpha === alpha && prevRawCount >= 3
+      ? Math.max(0, Math.min(stableInputCount, prevRawCount - 1))
+      : 0
+
+  const prevCleanCount = existing?.cleanPoints.length ?? 0
+  const { cleanPoints, rawToCleanCount } = deduplicatePointsWithMapping(
+    points,
+    existing?.cleanPoints,
+    existing?.rawToCleanCount,
+    safeKeepRawCount
+  )
+  const n = cleanPoints.length
+
+  if (n <= 1) {
+    const startPos: Point2D = cleanPoints[0]
+      ? { x: cleanPoints[0].x, y: cleanPoints[0].y }
+      : { x: 0, y: 0 }
+    return {
+      arcTable: {
+        cleanPoints,
+        table:
+          n === 1
+            ? [{ segIdx: 0, u: 0, s: 0, cumAngle: 0, pos: startPos, dirAngle: null }]
+            : [],
+        totalArcLength: 0,
+        getControlPoint: () => startPos,
+        alpha,
+        rawToCleanCount,
+      },
+      stableSegmentCount: 0,
+      stableArcLength: 0,
+    }
+  }
+
   const firstExtrapolated: Point2D = options?.leadInPoint
     ? { x: options.leadInPoint.x, y: options.leadInPoint.y }
     : {
@@ -349,13 +773,43 @@ export function buildCatmullRomArcTable(
     return cleanPoints[idx]
   }
 
-  const table: ArcTableSample[] = [{ segIdx: 0, u: 0, s: 0, cumAngle: 0 }]
-  let cumulativeS = 0
-  let cumulativeAngle = 0
-  let prevPos: Point2D = { x: cleanPoints[0].x, y: cleanPoints[0].y }
-  let prevDirAngle: number | null = null
+  // Catmull-Rom の区間 segIdx は制御点 [segIdx-1 .. segIdx+2] に依存し、また前回の最終区間 (prevCleanCount - 2) は
+  // 外挿終端制御点を使っていたため、不変として再利用できるのは segIdx < min(stableCleanCount - 2, prevCleanCount - 2)
+  const stableCleanCount =
+    safeKeepRawCount > 0 ? rawToCleanCount[safeKeepRawCount - 1] : 0
+  const keepSegCount =
+    existing && existing.table.length > 0 && stableCleanCount >= 3 && prevCleanCount >= 3
+      ? Math.max(0, Math.min(stableCleanCount - 2, Math.min(prevCleanCount - 2, n - 1)))
+      : 0
 
-  for (let segIdx = 0; segIdx < n - 1; segIdx++) {
+  let table: ArcTableSample[]
+  let cumulativeS: number
+  let cumulativeAngle: number
+  let prevPos: Point2D
+  let prevDirAngle: number | null
+
+  if (existing && keepSegCount > 0) {
+    table = existing.table
+    while (table.length > 1 && table[table.length - 1].segIdx >= keepSegCount) {
+      table.pop()
+    }
+    const tail = table[table.length - 1]
+    cumulativeS = tail.s
+    cumulativeAngle = tail.cumAngle
+    prevPos = tail.pos
+    prevDirAngle = tail.dirAngle
+  } else {
+    const startPos: Point2D = { x: cleanPoints[0].x, y: cleanPoints[0].y }
+    table = [{ segIdx: 0, u: 0, s: 0, cumAngle: 0, pos: startPos, dirAngle: null }]
+    cumulativeS = 0
+    cumulativeAngle = 0
+    prevPos = startPos
+    prevDirAngle = null
+  }
+
+  const stableArcLength = cumulativeS
+
+  for (let segIdx = keepSegCount; segIdx < n - 1; segIdx++) {
     const p0 = getControlPoint(segIdx - 1)
     const p1 = getControlPoint(segIdx)
     const p2 = getControlPoint(segIdx + 1)
@@ -379,18 +833,42 @@ export function buildCatmullRomArcTable(
         prevDirAngle = dirAngle
       }
 
-      table.push({ segIdx, u, s: cumulativeS, cumAngle: cumulativeAngle })
+      table.push({
+        segIdx,
+        u,
+        s: cumulativeS,
+        cumAngle: cumulativeAngle,
+        pos,
+        dirAngle: prevDirAngle,
+      })
       prevPos = pos
     }
   }
 
-  return {
+  const arcTable: CatmullRomArcTable = {
     cleanPoints,
     table,
     totalArcLength: cumulativeS,
     getControlPoint,
     alpha,
+    rawToCleanCount,
   }
+
+  return {
+    arcTable,
+    stableSegmentCount: keepSegCount,
+    stableArcLength,
+  }
+}
+
+/**
+ * 入力点列から Catmull-Rom スプラインの弧長・偏向角ルックアップテーブルを構築する。
+ */
+export function buildCatmullRomArcTable(
+  points: readonly PointerRawPoint[],
+  options?: CatmullRomInterpolationOptions
+): CatmullRomArcTable {
+  return updateCatmullRomArcTable(null, points, 0, options).arcTable
 }
 
 export interface CatmullRomResampleResult {
@@ -494,7 +972,10 @@ export function resampleCatmullRomArcTableWithArcLengths(
     }
   }
 
-  const stepLength = Math.max(0.5, options?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH)
+  const stepLength = Math.max(
+    MIN_SUBDIVISION_TARGET_LENGTH,
+    options?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH
+  )
   const minSteps = resolveMinSteps(totalArcLength, stepLength, options)
 
   if (options?.stepLengthResolver) {
@@ -537,50 +1018,134 @@ export function resampleCatmullRomArcTable(
   return resampleCatmullRomArcTableWithArcLengths(arcTable, options).points
 }
 
-function resampleCatmullRomArcTableStandard(
+/**
+ * 'fixed'（角度適応）リサンプリング用の確定カーソル状態。
+ * 不変が確定した弧長テーブルセル境界までのサンプリング結果と位相状態を保持する。
+ */
+export interface CatmullRomResampleCursorState {
+  frozenPoints: PointerRawPoint[]
+  tableIndex: number
+  lastS: number
+  lastAngle: number
+}
+
+export function createCatmullRomResampleCursorState(): CatmullRomResampleCursorState {
+  return {
+    frozenPoints: [],
+    tableIndex: 0,
+    lastS: 0,
+    lastAngle: 0,
+  }
+}
+
+export function resetCatmullRomResampleCursorState(cursor: CatmullRomResampleCursorState): void {
+  cursor.frozenPoints.length = 0
+  cursor.tableIndex = 0
+  cursor.lastS = 0
+  cursor.lastAngle = 0
+}
+
+/**
+ * 事前構築済みの Catmull-Rom 弧長テーブルに対し、確定済みセグメント数（stableSegmentCount）に基づく
+ * カーソル位置から末尾のみを増分リサンプリングする。stableSegmentCount = 0 の場合は一括実行と同一になる。
+ */
+export function updateResampleCatmullRomStandard(
+  cursor: CatmullRomResampleCursorState,
   arcTable: CatmullRomArcTable,
-  stepLength: number,
-  minSteps: number,
+  stableSegmentCount: number,
   options?: CatmullRomInterpolationOptions
 ): PointerRawPoint[] {
   const { cleanPoints, table, totalArcLength } = arcTable
   const n = cleanPoints.length
+  if (n <= 1) {
+    resetCatmullRomResampleCursorState(cursor)
+    return cleanPoints.map((p) => ({ ...p }))
+  }
+  if (totalArcLength < MIN_POINT_DISTANCE_EPSILON) {
+    resetCatmullRomResampleCursorState(cursor)
+    return [{ ...cleanPoints[0] }]
+  }
 
-  // Step 3 & 4: maxAnglePerStepDeg 指定時は距離・角度の適応サンプリングを実行
+  const stepLength = Math.max(
+    MIN_SUBDIVISION_TARGET_LENGTH,
+    options?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH
+  )
+  const minSteps = resolveMinSteps(totalArcLength, stepLength, options)
   const maxAngleDeg = options?.maxAnglePerStepDeg ?? 0
+
   if (maxAngleDeg > 0) {
     const maxAngleRad = (maxAngleDeg * Math.PI) / 180
-    const effectiveStep =
-      options?.enableMinSteps && minSteps > 1
-        ? Math.min(stepLength, totalArcLength / minSteps)
-        : stepLength
+    const isStepLengthStabilized =
+      !options?.enableMinSteps || minSteps <= 1 || totalArcLength >= stepLength * minSteps
+    const effectiveStep = isStepLengthStabilized
+      ? stepLength
+      : Math.min(stepLength, totalArcLength / minSteps)
 
-    // 終端直前の極小セグメント抑止に使う許容最小距離を算出する。
-    // enableMinSteps 時は短縮後の effectiveStep を基準にすることで、短い線でも必要分割数を損なわないようにする。
     const rawMinEndStepRatio = options?.minEndStepRatio ?? DEFAULT_MIN_END_STEP_RATIO
     const clampedMinEndStepRatio = Math.max(0, Math.min(MAX_MIN_END_STEP_RATIO, rawMinEndStepRatio))
     const minEndDistance = Math.max(
       MIN_POINT_DISTANCE_EPSILON,
       effectiveStep * clampedMinEndStepRatio
     )
-    // 終点追加前（result の中間点間引き後）に最低限維持する点数（総点数 >= minSteps + 1 を保証するための下限）
     const minPointsBeforeEnd = options?.enableMinSteps ? Math.max(1, minSteps) : 1
 
-    const result: PointerRawPoint[] = [{ ...cleanPoints[0] }]
-    let lastS = 0
-    let lastAngle = 0
+    // 既存カーソルが現在のテーブル・安定条件と整合しない場合は先頭から開始
+    if (
+      !isStepLengthStabilized ||
+      stableSegmentCount <= 0 ||
+      cursor.tableIndex >= table.length ||
+      (cursor.tableIndex > 0 && table[cursor.tableIndex].segIdx > stableSegmentCount)
+    ) {
+      resetCatmullRomResampleCursorState(cursor)
+    }
 
-    for (let i = 0; i < table.length - 1; i++) {
+    if (cursor.frozenPoints.length === 0) {
+      cursor.frozenPoints.push({ ...cleanPoints[0] })
+      cursor.tableIndex = 0
+      cursor.lastS = 0
+      cursor.lastAngle = 0
+    }
+
+    const tailPoints: PointerRawPoint[] = []
+    let lastS = cursor.lastS
+    let lastAngle = cursor.lastAngle
+    const freezeArcMargin = Math.max(MIN_REMAINING_ARC_LENGTH_EPSILON, minEndDistance) + stepLength
+
+    // 不変セグメント領域の確定終端弧長（未確定末尾が次フレームで伸縮してもこれより短くならない下限）
+    let stableArcLimit = 0
+    if (stableSegmentCount > 0) {
+      const idx = Math.min(table.length - 1, cursor.tableIndex)
+      stableArcLimit = table[idx].s
+      for (let t = idx; t < table.length; t++) {
+        if (table[t].segIdx < stableSegmentCount) {
+          stableArcLimit = table[t].s
+        } else {
+          break
+        }
+      }
+    }
+    const isStepLengthPermanentlyStabilized =
+      !options?.enableMinSteps || minSteps <= 1 || stableArcLimit >= stepLength * minSteps
+
+    for (let i = cursor.tableIndex; i < table.length - 1; i++) {
       const curr = table[i]
       const next = table[i + 1]
       const ds = next.s - curr.s
       const da = next.cumAngle - curr.cumAngle
 
+      const canFreezeThisCell =
+        isStepLengthPermanentlyStabilized &&
+        tailPoints.length === 0 &&
+        next.segIdx < stableSegmentCount &&
+        stableArcLimit - next.s >= freezeArcMargin &&
+        (!options?.enableMinSteps || cursor.frozenPoints.length >= minSteps)
+
       while (true) {
         const targetS = lastS + effectiveStep
         const targetA = lastAngle + maxAngleRad
         const hitS = next.s >= targetS - TABLE_PARAMETER_EPSILON && ds > TABLE_PARAMETER_EPSILON
-        const hitA = next.cumAngle >= targetA - TABLE_PARAMETER_EPSILON && da > TABLE_PARAMETER_EPSILON
+        const hitA =
+          next.cumAngle >= targetA - TABLE_PARAMETER_EPSILON && da > TABLE_PARAMETER_EPSILON
 
         if (!hitS && !hitA) {
           break
@@ -593,10 +1158,9 @@ function resampleCatmullRomArcTableStandard(
         const sampleS = curr.s + ds * frac
         const sampleAngle = curr.cumAngle + da * frac
 
-        // 終点までの残余弧長が minEndDistance 未満の位置は余りセグメント生成を避けるためサンプリングしない。
-        // ただし enableMinSteps 指定で必要分割数にまだ達していない間は最小下限のみを適用し、分割数保証を優先する。
+        const currentCount = cursor.frozenPoints.length + tailPoints.length
         const remainingArcThreshold =
-          !options?.enableMinSteps || result.length >= minSteps
+          !options?.enableMinSteps || currentCount >= minSteps
             ? Math.max(MIN_REMAINING_ARC_LENGTH_EPSILON, minEndDistance)
             : MIN_REMAINING_ARC_LENGTH_EPSILON
         if (totalArcLength - sampleS < remainingArcThreshold) {
@@ -604,9 +1168,17 @@ function resampleCatmullRomArcTableStandard(
         }
 
         const pt = evaluateArcTableSample(arcTable, curr, next, frac)
-        const prevPt = result[result.length - 1]
+        const prevPt =
+          tailPoints.length > 0
+            ? tailPoints[tailPoints.length - 1]
+            : cursor.frozenPoints[cursor.frozenPoints.length - 1]
+
         if (Math.hypot(pt.x - prevPt.x, pt.y - prevPt.y) >= MIN_POINT_DISTANCE_EPSILON) {
-          result.push(pt)
+          if (canFreezeThisCell) {
+            cursor.frozenPoints.push(pt)
+          } else {
+            tailPoints.push(pt)
+          }
         }
 
         lastS = sampleS
@@ -616,11 +1188,18 @@ function resampleCatmullRomArcTableStandard(
           break
         }
       }
+
+      if (canFreezeThisCell) {
+        cursor.tableIndex = i + 1
+        cursor.lastS = lastS
+        cursor.lastAngle = lastAngle
+      }
     }
 
+    const result =
+      tailPoints.length > 0 ? cursor.frozenPoints.concat(tailPoints) : [...cursor.frozenPoints]
     const lastClean = cleanPoints[n - 1]
-    // 角度トリガーやカーブ屈曲によって弧長条件をすり抜けた直前近接点も、
-    // minPointsBeforeEnd（始点および最小分割数）を下回らない範囲で間引き、終端のユークリッド距離を確保する。
+
     while (result.length > minPointsBeforeEnd) {
       const prevOut = result[result.length - 1]
       if (Math.hypot(lastClean.x - prevOut.x, lastClean.y - prevOut.y) < minEndDistance) {
@@ -630,7 +1209,6 @@ function resampleCatmullRomArcTableStandard(
       }
     }
 
-    // 終点座標は必ず厳密に保持する（直前点とほぼ同位置の場合のみ直前点を終点で上書き置換する）
     const prevOut = result[result.length - 1]
     if (
       result.length === 1 ||
@@ -643,7 +1221,8 @@ function resampleCatmullRomArcTableStandard(
     return result
   }
 
-  // 従来の厳密な等間隔サンプリング
+  // maxAnglePerStepDeg === 0: 従来の厳密な全長整数等分サンプリング
+  resetCatmullRomResampleCursorState(cursor)
   const numSteps = Math.max(minSteps, Math.round(totalArcLength / stepLength))
   const actualStep = totalArcLength / numSteps
 
@@ -672,6 +1251,20 @@ function resampleCatmullRomArcTableStandard(
   return result
 }
 
+function resampleCatmullRomArcTableStandard(
+  arcTable: CatmullRomArcTable,
+  _stepLength: number,
+  _minSteps: number,
+  options?: CatmullRomInterpolationOptions
+): PointerRawPoint[] {
+  return updateResampleCatmullRomStandard(
+    createCatmullRomResampleCursorState(),
+    arcTable,
+    0,
+    options
+  )
+}
+
 /**
  * Catmull-Rom スプライン補間を行い、弧長パラメータ化によって等間隔にリサンプリングした点列を返す。
  *
@@ -690,7 +1283,10 @@ export function interpolateCatmullRom(
     return cleanPoints
   }
 
-  const stepLength = Math.max(0.5, options?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH)
+  const stepLength = Math.max(
+    MIN_SUBDIVISION_TARGET_LENGTH,
+    options?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH
+  )
   const hasBoundaryControl = Boolean(options?.leadInPoint || options?.leadOutPoint)
   const useDirectTwoPointFastPath =
     n === 2 &&
@@ -726,5 +1322,10 @@ export function interpolateCatmullRom(
   }
 
   const arcTable = buildCatmullRomArcTable(cleanPoints, options)
-  return resampleCatmullRomArcTable(arcTable, options)
+  const smoothedArcTable = smoothCatmullRomArcTableWithSavitzkyGolay(
+    arcTable,
+    options?.savitzkyGolay,
+    options
+  )
+  return resampleCatmullRomArcTable(smoothedArcTable, options)
 }

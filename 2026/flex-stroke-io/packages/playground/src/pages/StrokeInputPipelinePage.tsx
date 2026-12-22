@@ -14,19 +14,31 @@ import {
   worldToScreenPoint,
 } from '../shared'
 import {
+  applySmoothTaperedPressure,
   BezierTaperPreset,
   CatmullRomCurveType,
+  createRealtimePressureEmulator,
+  createStrokePipelineState,
+  DEFAULT_ACCENT_PERIOD,
+  finishStrokePipeline,
   PointerRawPoint,
+  PressureEmulationOptions,
   PressureEmulationPattern,
+  pushStrokePipeline,
+  resetStrokePipelineState,
   runStrokePipeline,
+  SavitzkyGolayAutoTuneMode,
   scaleViewDistance,
   StrokeInterpolationSpacingMode,
   StrokePipelineOptions,
+  StrokePipelineResult,
+  StrokePipelineState,
   StrokeProfileMode,
 } from 'flex-stroke-input'
 
 const EMULATION_SEED_STROKE_OFFSET = 97
-const MIN_POINTER_MOVE_THRESHOLD_WORLD = 0.1
+const MIN_POINTER_MOVE_THRESHOLD_WORLD = 0.01
+const MIN_ACCENT_PERIOD_WORLD = 1.0
 
 const CANVAS_WIDTH = 720
 const CANVAS_HEIGHT = 540
@@ -113,6 +125,15 @@ export const StrokeInputPipelinePage: React.FC = () => {
   const rawStrokes = useMemo(() => rawStrokeEntries.map((e) => e.points), [rawStrokeEntries])
   const [activeRawStroke, setActiveRawStroke] = useState<PointerRawPoint[] | null>(null)
   const activeRawStrokeRef = useRef<PointerRawPoint[] | null>(null)
+  const pipelineStateRef = useRef<StrokePipelineState>(createStrokePipelineState())
+  const activeStrokeOptionsRef = useRef<StrokePipelineOptions | null>(null)
+  const activeEmulationOptionsRef = useRef<PressureEmulationOptions | null>(null)
+  const activePressureEmulatorRef = useRef<
+    ((points: readonly PointerRawPoint[]) => PointerRawPoint[]) | null
+  >(null)
+  const [activePipelineResult, setActivePipelineResult] = useState<StrokePipelineResult | null>(
+    null
+  )
 
   // 単一ストロークモード（新しい描画で過去のストロークを上書き）
   const [singleStrokeMode, setSingleStrokeMode] = useState<boolean>(false)
@@ -187,6 +208,19 @@ export const StrokeInputPipelinePage: React.FC = () => {
     spacingMode,
     widthStepRatio,
     minStepLength,
+    sgEnabled,
+    sgWindowRadius,
+    sgPolyOrder,
+    sgIterations,
+    sgMaxDisplacement,
+    sgEnableTurnGuard,
+    sgFullApplyMaxTurnDeg,
+    sgSkipMinTurnDeg,
+    sgMinArcLengthWindowRatio,
+    sgAutoTuneMode,
+    sgAutoTuneMaxWindowRadius,
+    sgAutoTuneMaxIterations,
+    sgAutoTuneCurvatureRadiusRatio,
     enableIncrementalCommit,
     commitWindowLength,
     enableCornerCommit,
@@ -203,6 +237,7 @@ export const StrokeInputPipelinePage: React.FC = () => {
     split: true,
     bilateral: true,
     interpolate: true,
+    savitzkyGolay: true,
     taper: true,
     status: true,
     display: false,
@@ -283,6 +318,21 @@ export const StrokeInputPipelinePage: React.FC = () => {
   const setSpacingMode = (v: StrokeInterpolationSpacingMode) => updateSetting('spacingMode', v)
   const setWidthStepRatio = (v: number) => updateSetting('widthStepRatio', v)
   const setMinStepLength = (v: number) => updateSetting('minStepLength', v)
+  const setSgEnabled = (v: boolean) => updateSetting('sgEnabled', v)
+  const setSgWindowRadius = (v: number) => updateSetting('sgWindowRadius', v)
+  const setSgPolyOrder = (v: number) => updateSetting('sgPolyOrder', v)
+  const setSgIterations = (v: number) => updateSetting('sgIterations', v)
+  const setSgMaxDisplacement = (v: number) => updateSetting('sgMaxDisplacement', v)
+  const setSgEnableTurnGuard = (v: boolean) => updateSetting('sgEnableTurnGuard', v)
+  const setSgFullApplyMaxTurnDeg = (v: number) => updateSetting('sgFullApplyMaxTurnDeg', v)
+  const setSgSkipMinTurnDeg = (v: number) => updateSetting('sgSkipMinTurnDeg', v)
+  const setSgMinArcLengthWindowRatio = (v: number) => updateSetting('sgMinArcLengthWindowRatio', v)
+  const setSgAutoTuneMode = (v: SavitzkyGolayAutoTuneMode) => updateSetting('sgAutoTuneMode', v)
+  const setSgAutoTuneMaxWindowRadius = (v: number) =>
+    updateSetting('sgAutoTuneMaxWindowRadius', v)
+  const setSgAutoTuneMaxIterations = (v: number) => updateSetting('sgAutoTuneMaxIterations', v)
+  const setSgAutoTuneCurvatureRadiusRatio = (v: number) =>
+    updateSetting('sgAutoTuneCurvatureRadiusRatio', v)
   const [stampBaseLineWidth, setStampBaseLineWidth] = useState<number>(
     DEFAULT_STAMP_PREVIEW_LINE_WIDTH
   )
@@ -291,18 +341,10 @@ export const StrokeInputPipelinePage: React.FC = () => {
   const setEnableCornerCommit = (v: boolean) => updateSetting('enableCornerCommit', v)
   const setEnableWindowCommit = (v: boolean) => updateSetting('enableWindowCommit', v)
 
-  // 全ステージ統合パイプラインに渡す設定オブジェクトをインデックスおよび入力時ズーム倍率ごとに生成
+  // 全ステージ統合パイプラインに渡す設定オブジェクトを入力時ズーム倍率ごとに生成
   const buildStrokePipelineOptions = useCallback(
-    (strokeIndex: number, strokeViewScale = 1.0): StrokePipelineOptions =>
+    (strokeViewScale = 1.0): StrokePipelineOptions =>
       buildSharedStrokePipelineOptions(settings, strokeViewScale, {
-        emulation: {
-          enabled: pressureEmulationPattern !== 'raw',
-          pattern: pressureEmulationPattern,
-          seed: emulationSeed + strokeIndex * EMULATION_SEED_STROKE_OFFSET,
-          constantPressure,
-          noiseLevel: emulationNoiseLevel,
-          spikeProbability,
-        },
         width:
           spacingMode === 'width-adaptive'
             ? {
@@ -312,42 +354,19 @@ export const StrokeInputPipelinePage: React.FC = () => {
               }
             : undefined,
       }),
-    [
-      settings,
-      pressureEmulationPattern,
-      emulationSeed,
-      constantPressure,
-      emulationNoiseLevel,
-      spikeProbability,
-      spacingMode,
-      stampBaseLineWidth,
-    ]
+    [settings, spacingMode, stampBaseLineWidth]
   )
 
   const pipelineResults = useMemo(
     () =>
-      rawStrokeEntries.map((entry, idx) =>
+      rawStrokeEntries.map((entry) =>
         runStrokePipeline(entry.points, {
-          ...buildStrokePipelineOptions(idx, entry.viewScale ?? 1.0),
+          ...buildStrokePipelineOptions(entry.viewScale ?? 1.0),
           simulateIncremental: enableIncrementalCommit,
         })
       ),
     [rawStrokeEntries, buildStrokePipelineOptions, enableIncrementalCommit]
   )
-
-  const activePipelineResult = useMemo(() => {
-    if (!activeRawStroke) return null
-    return runStrokePipeline(activeRawStroke, {
-      ...buildStrokePipelineOptions(rawStrokeEntries.length, viewport.scale),
-      simulateIncremental: enableIncrementalCommit,
-    })
-  }, [
-    activeRawStroke,
-    rawStrokeEntries.length,
-    viewport.scale,
-    buildStrokePipelineOptions,
-    enableIncrementalCommit,
-  ])
 
   const preprocessedStrokes = useMemo(
     () => pipelineResults.map((r) => r.simplifiedPoints),
@@ -504,7 +523,7 @@ export const StrokeInputPipelinePage: React.FC = () => {
       }
       ctx.save()
       resultEntries.forEach((res) => {
-        const pts = res.smoothedPoints.length > 0 ? res.smoothedPoints : res.emulatedPoints
+        const pts = res.smoothedPoints
         res.cornerProtectionClusters.forEach((cluster) => {
           for (let k = cluster.startIndex; k <= cluster.endIndex && k < pts.length; k++) {
             const sp = worldToScreenPoint(pts[k].x, pts[k].y, viewport)
@@ -720,27 +739,76 @@ export const StrokeInputPipelinePage: React.FC = () => {
     nonPenPressure: 0.5,
     onHoverPoint: setLatestPoint,
     onStrokeStart: (initialPoints) => {
+      const nextStrokeIndex = singleStrokeMode ? 0 : rawStrokeEntries.length
       if (singleStrokeMode) {
         setRawStrokeEntries([])
       }
-      activeRawStrokeRef.current = [...initialPoints]
+      resetStrokePipelineState(pipelineStateRef.current)
+      const options = buildStrokePipelineOptions(viewport.scale)
+      activeStrokeOptionsRef.current = options
+
+      const emulationOptions: PressureEmulationOptions = {
+        pattern: pressureEmulationPattern,
+        seed: emulationSeed + nextStrokeIndex * EMULATION_SEED_STROKE_OFFSET,
+        constantPressure,
+        noiseLevel: emulationNoiseLevel,
+        spikeProbability,
+        accentPeriod: scaleViewDistance(
+          DEFAULT_ACCENT_PERIOD,
+          viewport.scale,
+          MIN_ACCENT_PERIOD_WORLD
+        ),
+      }
+      activeEmulationOptionsRef.current = emulationOptions
+      const realtimeEmulator =
+        pressureEmulationPattern !== 'raw' && pressureEmulationPattern !== 'smooth-tapered'
+          ? createRealtimePressureEmulator(emulationOptions)
+          : null
+      activePressureEmulatorRef.current = realtimeEmulator
+
+      const preparedInitialPoints = realtimeEmulator
+        ? realtimeEmulator(initialPoints)
+        : [...initialPoints]
+      const res = pushStrokePipeline(pipelineStateRef.current, preparedInitialPoints, options)
+      activeRawStrokeRef.current = preparedInitialPoints
       setActiveRawStroke(activeRawStrokeRef.current)
+      setActivePipelineResult(res)
     },
     onStrokeMove: (newPoints) => {
+      const realtimeEmulator = activePressureEmulatorRef.current
+      const preparedPoints = realtimeEmulator ? realtimeEmulator(newPoints) : newPoints
       const next = activeRawStrokeRef.current
-        ? [...activeRawStrokeRef.current, ...newPoints]
-        : [...newPoints]
+        ? [...activeRawStrokeRef.current, ...preparedPoints]
+        : [...preparedPoints]
       activeRawStrokeRef.current = next
       setActiveRawStroke(next)
+      const options = activeStrokeOptionsRef.current ?? buildStrokePipelineOptions(viewport.scale)
+      const res = pushStrokePipeline(pipelineStateRef.current, preparedPoints, options)
+      setActivePipelineResult(res)
     },
     onStrokeEnd: () => {
       const finished = activeRawStrokeRef.current
+      const options = activeStrokeOptionsRef.current
+      const emulationOptions = activeEmulationOptionsRef.current
       activeRawStrokeRef.current = null
+      activeStrokeOptionsRef.current = null
+      activeEmulationOptionsRef.current = null
+      activePressureEmulatorRef.current = null
+      if (options) {
+        finishStrokePipeline(pipelineStateRef.current, options)
+      } else {
+        resetStrokePipelineState(pipelineStateRef.current)
+      }
       setActiveRawStroke(null)
+      setActivePipelineResult(null)
       if (finished && finished.length > 0) {
+        const finalizedPoints =
+          emulationOptions?.pattern === 'smooth-tapered'
+            ? applySmoothTaperedPressure(finished, emulationOptions)
+            : finished
         setRawStrokeEntries((prev) => [
           ...prev,
-          { points: finished, viewScale: viewport.scale },
+          { points: finalizedPoints, viewScale: viewport.scale },
         ])
       }
     },
@@ -754,8 +822,13 @@ export const StrokeInputPipelinePage: React.FC = () => {
   // キャンバスクリア
   const handleClear = () => {
     activeRawStrokeRef.current = null
+    activeStrokeOptionsRef.current = null
+    activeEmulationOptionsRef.current = null
+    activePressureEmulatorRef.current = null
+    resetStrokePipelineState(pipelineStateRef.current)
     setRawStrokeEntries([])
     setActiveRawStroke(null)
+    setActivePipelineResult(null)
     setLatestPoint(null)
   }
 
@@ -781,7 +854,12 @@ export const StrokeInputPipelinePage: React.FC = () => {
     }
     setJsonError(null)
     activeRawStrokeRef.current = null
+    activeStrokeOptionsRef.current = null
+    activeEmulationOptionsRef.current = null
+    activePressureEmulatorRef.current = null
+    resetStrokePipelineState(pipelineStateRef.current)
     setActiveRawStroke(null)
+    setActivePipelineResult(null)
     const appliedEntries: RawStrokeEntry[] = res.strokes.map((entry) => ({
       points: entry.points,
       viewScale: applyJsonWithCurrentZoom ? viewport.scale : (entry.viewScale ?? 1.0),
@@ -857,6 +935,9 @@ export const StrokeInputPipelinePage: React.FC = () => {
           }
         >
           <div className="form-control" style={{ margin: 0 }}>
+            <div style={{ fontSize: '10px', color: '#64748b', marginBottom: '4px' }}>
+              新規入力にのみ適用されます（「滑らかな入り抜き」は入力完了時に適用）。
+            </div>
             <div
               style={{
                 display: 'flex',
@@ -1703,6 +1784,277 @@ export const StrokeInputPipelinePage: React.FC = () => {
           />
         </ProcessSection>
 
+        {/* サンプリング後平滑化 (Savitzky-Golay) */}
+        <ProcessSection
+          sectionKey="savitzkyGolay"
+          title="サンプリング後平滑化 (Savitzky-Golay)"
+          hasDetails={sgEnabled && interpolateEnabled}
+          isCollapsed={!!collapsedSections.savitzkyGolay}
+          onToggle={toggleSection}
+          primaryControl={
+            <div className="pipeline-btn-group">
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${!sgEnabled ? 'active' : ''}`}
+                onClick={() => setSgEnabled(false)}
+              >
+                なし
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgEnabled ? 'active' : ''}`}
+                onClick={() => setSgEnabled(true)}
+              >
+                Savitzky-Golay
+              </button>
+            </div>
+          }
+        >
+          <div className="form-control" style={{ margin: 0 }}>
+            <div className="form-label-row">
+              <label htmlFor="interp-sg-window-radius">
+                {sgAutoTuneMode === 'off' ? 'SG 半窓長（窓半径）' : 'SG 半窓長（基準 / 下限）'}
+              </label>
+              <span className="value-text">{sgWindowRadius.toFixed(0)} px</span>
+            </div>
+            <input
+              id="interp-sg-window-radius"
+              type="range"
+              min={8}
+              max={100}
+              step={2}
+              value={sgWindowRadius}
+              onChange={(e) => setSgWindowRadius(parseFloat(e.target.value))}
+            />
+          </div>
+
+          <div className="form-control" style={{ margin: 0 }}>
+            <div className="form-label-row">
+              <label>SG 多項式次数</label>
+            </div>
+            <div className="pipeline-btn-group">
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgPolyOrder === 2 ? 'active' : ''}`}
+                onClick={() => setSgPolyOrder(2)}
+              >
+                2次
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgPolyOrder === 3 ? 'active' : ''}`}
+                onClick={() => setSgPolyOrder(3)}
+              >
+                3次
+              </button>
+            </div>
+          </div>
+
+          <div className="form-control" style={{ margin: 0 }}>
+            <div className="form-label-row">
+              <label htmlFor="interp-sg-iterations">
+                {sgAutoTuneMode === 'off' ? 'SG 反復回数' : 'SG 反復回数（基準 / 下限）'}
+              </label>
+              <span className="value-text">{sgIterations} 回</span>
+            </div>
+            <input
+              id="interp-sg-iterations"
+              type="range"
+              min={1}
+              max={4}
+              step={1}
+              value={sgIterations}
+              onChange={(e) => setSgIterations(parseInt(e.target.value, 10))}
+            />
+          </div>
+
+          <div className="form-control" style={{ margin: 0 }}>
+            <div className="form-label-row">
+              <label htmlFor="interp-sg-max-disp">SG 最大許容変位</label>
+              <span className="value-text">
+                {sgMaxDisplacement <= 0 ? '無制限' : `${sgMaxDisplacement.toFixed(1)} px`}
+              </span>
+            </div>
+            <input
+              id="interp-sg-max-disp"
+              type="range"
+              min={0}
+              max={12}
+              step={0.5}
+              value={sgMaxDisplacement}
+              onChange={(e) => setSgMaxDisplacement(parseFloat(e.target.value))}
+            />
+          </div>
+
+          <FormControlWithHelp
+            label="形状に応じた自動調整"
+            helpText="代表曲率半径に応じて半窓長と反復回数を自動調整します。「確定時のみ」は描画中を基準値で安定描画して完了時に最適化、「描画中も連動」は離散ステップで逐次反映します。"
+          >
+            <div className="pipeline-btn-group">
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgAutoTuneMode === 'off' ? 'active' : ''}`}
+                onClick={() => setSgAutoTuneMode('off')}
+              >
+                OFF
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgAutoTuneMode === 'on-finish' ? 'active' : ''}`}
+                onClick={() => setSgAutoTuneMode('on-finish')}
+              >
+                確定時のみ
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgAutoTuneMode === 'realtime' ? 'active' : ''}`}
+                onClick={() => setSgAutoTuneMode('realtime')}
+              >
+                描画中も連動
+              </button>
+            </div>
+          </FormControlWithHelp>
+
+          {sgAutoTuneMode !== 'off' && (
+            <>
+              <div className="form-control" style={{ margin: 0 }}>
+                <div className="form-label-row">
+                  <label htmlFor="interp-sg-auto-max-window">自動調整 最大半窓長</label>
+                  <span className="value-text">{sgAutoTuneMaxWindowRadius.toFixed(0)} px</span>
+                </div>
+                <input
+                  id="interp-sg-auto-max-window"
+                  type="range"
+                  min={24}
+                  max={120}
+                  step={2}
+                  value={sgAutoTuneMaxWindowRadius}
+                  onChange={(e) => setSgAutoTuneMaxWindowRadius(parseFloat(e.target.value))}
+                />
+              </div>
+
+              <div className="form-control" style={{ margin: 0 }}>
+                <div className="form-label-row">
+                  <label htmlFor="interp-sg-auto-max-iter">自動調整 最大反復回数</label>
+                  <span className="value-text">{sgAutoTuneMaxIterations} 回</span>
+                </div>
+                <input
+                  id="interp-sg-auto-max-iter"
+                  type="range"
+                  min={1}
+                  max={4}
+                  step={1}
+                  value={sgAutoTuneMaxIterations}
+                  onChange={(e) => setSgAutoTuneMaxIterations(parseInt(e.target.value, 10))}
+                />
+              </div>
+
+              <div className="form-control" style={{ margin: 0 }}>
+                <div className="form-label-row">
+                  <label htmlFor="interp-sg-auto-ratio">曲率半径係数</label>
+                  <span className="value-text">{sgAutoTuneCurvatureRadiusRatio.toFixed(2)}</span>
+                </div>
+                <input
+                  id="interp-sg-auto-ratio"
+                  type="range"
+                  min={0.15}
+                  max={0.8}
+                  step={0.05}
+                  value={sgAutoTuneCurvatureRadiusRatio}
+                  onChange={(e) => setSgAutoTuneCurvatureRadiusRatio(parseFloat(e.target.value))}
+                />
+              </div>
+            </>
+          )}
+
+          <FormControlWithHelp
+            label="角度ガードブレンド"
+            helpText="窓内の接線方向変化角が大きい小円弧やループ部分では SG 適用率を smoothstep で 0 へ落とし、元形状を保護します。"
+          >
+            <div className="pipeline-btn-group">
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${!sgEnableTurnGuard ? 'active' : ''}`}
+                onClick={() => setSgEnableTurnGuard(false)}
+              >
+                OFF
+              </button>
+              <button
+                type="button"
+                className={`pipeline-algo-btn ${sgEnableTurnGuard ? 'active' : ''}`}
+                onClick={() => setSgEnableTurnGuard(true)}
+              >
+                ON
+              </button>
+            </div>
+          </FormControlWithHelp>
+
+          {sgEnableTurnGuard && (
+            <>
+              <div className="form-control" style={{ margin: 0 }}>
+                <div className="form-label-row">
+                  <label htmlFor="interp-sg-full-turn">SG フル適用の上限角</label>
+                  <span className="value-text">{sgFullApplyMaxTurnDeg.toFixed(0)}°</span>
+                </div>
+                <input
+                  id="interp-sg-full-turn"
+                  type="range"
+                  min={15}
+                  max={120}
+                  step={5}
+                  value={sgFullApplyMaxTurnDeg}
+                  onChange={(e) => {
+                    const next = parseFloat(e.target.value)
+                    setSgFullApplyMaxTurnDeg(next)
+                    if (next > sgSkipMinTurnDeg) {
+                      setSgSkipMinTurnDeg(next)
+                    }
+                  }}
+                />
+              </div>
+
+              <div className="form-control" style={{ margin: 0 }}>
+                <div className="form-label-row">
+                  <label htmlFor="interp-sg-skip-turn">SG 完全保護の開始角</label>
+                  <span className="value-text">{sgSkipMinTurnDeg.toFixed(0)}°</span>
+                </div>
+                <input
+                  id="interp-sg-skip-turn"
+                  type="range"
+                  min={30}
+                  max={180}
+                  step={5}
+                  value={sgSkipMinTurnDeg}
+                  onChange={(e) => {
+                    const next = parseFloat(e.target.value)
+                    setSgSkipMinTurnDeg(Math.max(next, sgFullApplyMaxTurnDeg))
+                  }}
+                />
+              </div>
+            </>
+          )}
+
+          <div className="form-control" style={{ margin: 0 }}>
+            <div className="form-label-row">
+              <label htmlFor="interp-sg-min-arc-ratio">SG 短線スキップ倍率</label>
+              <span className="value-text">
+                {sgMinArcLengthWindowRatio <= 0
+                  ? '無効'
+                  : `${sgMinArcLengthWindowRatio.toFixed(1)}×`}
+              </span>
+            </div>
+            <input
+              id="interp-sg-min-arc-ratio"
+              type="range"
+              min={0}
+              max={4}
+              step={0.5}
+              value={sgMinArcLengthWindowRatio}
+              onChange={(e) => setSgMinArcLengthWindowRatio(parseFloat(e.target.value))}
+            />
+          </div>
+        </ProcessSection>
+
         {/* 入り抜きプロファイル */}
         <ProcessSection
           sectionKey="taper"
@@ -2250,6 +2602,31 @@ export const StrokeInputPipelinePage: React.FC = () => {
                 </div>
               </>
             )}
+            {(() => {
+              const targetRes =
+                activePipelineResult ??
+                (pipelineResults.length > 0 ? pipelineResults[pipelineResults.length - 1] : null)
+              const targetViewScale = activePipelineResult
+                ? viewport.scale
+                : rawStrokeEntries.length > 0
+                  ? (rawStrokeEntries[rawStrokeEntries.length - 1].viewScale ?? 1.0)
+                  : 1.0
+              const metrics = targetRes?.savitzkyGolayMetrics
+              if (!metrics || metrics.length === 0) return null
+              return (
+                <div style={{ marginTop: '6px', fontSize: '11px', color: '#475569' }}>
+                  <div>SG 適用値（直近ストローク）:</div>
+                  {metrics.map((m, i) => (
+                    <div key={i} style={{ marginTop: '2px' }}>
+                      #{i + 1}:{' '}
+                      {m.applied
+                        ? `半窓 ${(m.windowRadius * targetViewScale).toFixed(1)} px / ${m.iterations} 回${m.autoTuned ? ' (自動)' : ''}`
+                        : 'スキップ'}
+                    </div>
+                  ))}
+                </div>
+              )
+            })()}
           </div>
             </div>
           )}

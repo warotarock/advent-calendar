@@ -1,7 +1,10 @@
 import { DeviceScaleOptions } from '../common/scale'
 import { DetectedCorner, GeometricCornerCluster, StrokeSplitOptions } from '../geometry/types'
-import { CatmullRomInterpolationOptions } from '../interpolate/types'
-import { BilateralPressureFilterOptions, PressureEmulationOptions } from '../pressure/types'
+import {
+  CatmullRomInterpolationOptions,
+  SavitzkyGolaySegmentMetrics,
+} from '../interpolate/types'
+import { BilateralPressureFilterOptions } from '../pressure/types'
 import { StrokeSmoothingOptions } from '../smoothing/types'
 import {
   ApplyOpacityOptions,
@@ -21,7 +24,7 @@ export const DEFAULT_COMMIT_WINDOW_LENGTH = 100.0
 export const DEFAULT_MIN_COMMIT_STEP_RATIO = 0.4
 
 /** 最小前進ステップ距離の下限（ピクセル単位） */
-export const MIN_COMMIT_STEP_DISTANCE_LOWER_BOUND = 1.0
+export const MIN_COMMIT_STEP_DISTANCE_LOWER_BOUND = 0.2
 
 /** 太さ連動サンプリング時の線幅（スタンプ直径）に対する既定の間隔比率（15%） */
 export const DEFAULT_WIDTH_STEP_RATIO = 0.15
@@ -55,8 +58,14 @@ export interface StrokePipelineState {
   /** 確定済み区間の平滑化済み点列キャッシュ（インクリメンタル確定用） */
   committedSmoothedPoints?: PointerRawPoint[]
 
+  /** Stage 1 平滑化点列のインプレース増分更新バッファ */
+  smoothedPointsBuffer?: PointerRawPoint[]
+
   /** 確定済み区間の角保護クラスタキャッシュ（可視化・インクリメンタル統合用） */
   committedProtectionClusters?: GeometricCornerCluster[]
+
+  /** Stage 2〜Stage 4 の確定インデックス（カーソル）進行状態 */
+  stageCursor?: unknown
 }
 
 /**
@@ -94,9 +103,6 @@ export interface StrokePipelineIncrementalOptions {
  * 全ステージ統合ストロークパイプラインのオプション
  */
 export interface StrokePipelineOptions {
-  /** Stage 0（入力受付）: 筆圧エミュレーション（指定かつ enabled !== false 時に適用） */
-  emulation?: PressureEmulationOptions & { enabled?: boolean }
-
   /** Stage 1（座標整形・単純化）前段: 角保護付き弧長ベース座標スムージング（既定: 無効） */
   smoothing?: StrokeSmoothingOptions
 
@@ -152,10 +158,7 @@ export interface RunStrokePipelineOptions extends StrokePipelineOptions {
  * 全ステージ統合パイプラインの実行結果
  */
 export interface StrokePipelineResult {
-  /** Stage 0（入力受付・筆圧エミュレーション）適用後の点列 */
-  emulatedPoints: PointerRawPoint[]
-
-  /** Stage 1 前段（座標スムージング）適用後の点列（無効時は emulatedPoints の複製） */
+  /** Stage 1 前段（座標スムージング）適用後の点列（無効時は入力点列の複製） */
   smoothedPoints: PointerRawPoint[]
 
   /** 5点幾何モデルで検出された角保護候補クラスタ一覧（解析未実施時は空配列） */
@@ -178,4 +181,7 @@ export interface StrokePipelineResult {
 
   /** 現在の動的適用範囲開始インデックス */
   activeStartIndex: number
+
+  /** Stage 4 で各セグメントに適用された Savitzky-Golay パラメータの解析情報 */
+  savitzkyGolayMetrics?: SavitzkyGolaySegmentMetrics[]
 }

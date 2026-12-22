@@ -37,4 +37,6 @@ export interface PressureEmulationOptions {
   spikeProbability?: number
   /** 入り抜き区間の全長に対する比率 [入り比率, 抜き比率]（デフォルト: [0.2, 0.2]） */
   taperRatio?: [number, number]
+  /** pattern === 'mid-accent' 時の周期波形の距離周期（ワールド座標長、デフォルト: 160） */
+  accentPeriod?: number
 }

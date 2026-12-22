@@ -3,46 +3,29 @@ import { computeCumulativeArcLengths } from '../geometry/arc-length'
 import { detectCorners } from '../geometry/corner-detector'
 import {
   DEFAULT_ARC_FIVE_POINT_SAMPLE_DISTANCE_SCALE,
-  DetectedCorner,
   GeometricCornerCluster,
   MIN_ARC_FIVE_POINT_SAMPLE_DISTANCE,
 } from '../geometry/types'
-import {
-  buildCatmullRomArcTable,
-  DEFAULT_ADAPTIVE_SUBDIVISION_LENGTH,
-  DEFAULT_INTERPOLATION_STEP_LENGTH,
-  interpolateCatmullRom,
-  resampleCatmullRomArcTableWithArcLengths,
-  sampleCatmullRomUniformPressures,
-} from '../interpolate/catmull-rom'
-import { CatmullRomInterpolationOptions } from '../interpolate/types'
-import { filterPressureBilateral } from '../pressure/bilateral-filter'
-import { emulateStrokePressure } from '../pressure/pressure-emulator'
 import { ramerDouglasPeucker, ramerDouglasPeuckerIndices } from '../simplify/ramer-douglas-peucker'
 import {
   DEFAULT_SMOOTHING_CUTOFF_SIGMA_MULTIPLIER,
   DEFAULT_SMOOTHING_SPATIAL_SIGMA,
+  MIN_SMOOTHING_SPATIAL_SIGMA,
   smoothStrokePointsWithAnalysis,
 } from '../smoothing/arc-length-smoother'
 import { StrokeSmoothingOptions } from '../smoothing/types'
-import { splitStrokeAtCorners } from '../split/stroke-splitter'
-import {
-  applyOpacityToStrokeGroup,
-  applyWidthToStrokeGroup,
-  computeShortStrokeScale,
-  createStrokeGroupTaperEvaluator,
-  normalizePressurePlateau,
-  normalizeStrokeGroupPressurePlateau,
-  StrokeGroupTaperEvaluator,
-} from '../styling/plateau-normalizer'
-import { ApplyWidthOptions, StrokeStyledPoint } from '../styling/types'
 import { PointerRawPoint } from '../types'
+import {
+  buildClusterKey,
+  executeStagesFromSimplifiedPoints,
+  findContextSliceStartIndex,
+  getOrCreateStageCursor,
+  StrokePipelineStageCursor,
+} from './stage-cursor'
 import {
   DEFAULT_COMMIT_WINDOW_LENGTH,
   DEFAULT_INCREMENTAL_RDP_EPSILON,
   DEFAULT_MIN_COMMIT_STEP_RATIO,
-  DEFAULT_MIN_WIDTH_ADAPTIVE_STEP_LENGTH,
-  DEFAULT_WIDTH_STEP_RATIO,
   MIN_COMMIT_STEP_DISTANCE_LOWER_BOUND,
   RunStrokePipelineOptions,
   StrokePipelineIncrementalOptions,
@@ -51,9 +34,6 @@ import {
   StrokePipelineState,
 } from './types'
 
-const MIN_WIDTH_STEP_RATIO_LOWER_BOUND = 0.01
-const MAX_WIDTH_STEP_RATIO_UPPER_BOUND = 2.0
-const MIN_WIDTH_ADAPTIVE_STEP_LOWER_BOUND = 0.05
 const SMOOTHING_CONTEXT_OVERLAP_MULTIPLIER = 1.5
 
 /**
@@ -66,7 +46,9 @@ export function createStrokePipelineState(): StrokePipelineState {
     fixedKeyPoints: [],
     committedCorners: [],
     committedSmoothedPoints: [],
+    smoothedPointsBuffer: [],
     committedProtectionClusters: [],
+    stageCursor: undefined,
   }
 }
 
@@ -79,7 +61,9 @@ export function resetStrokePipelineState(state: StrokePipelineState): void {
   state.fixedKeyPoints = []
   state.committedCorners = []
   state.committedSmoothedPoints = []
+  state.smoothedPointsBuffer = []
   state.committedProtectionClusters = []
+  state.stageCursor = undefined
 }
 
 function buildLocalForcedKeepIndices(
@@ -110,23 +94,40 @@ function syncCommittedSmoothingCache(
   if (!state.committedSmoothedPoints) {
     state.committedSmoothedPoints = []
   }
+  if (!state.smoothedPointsBuffer) {
+    state.smoothedPointsBuffer = []
+  }
   for (let i = state.committedSmoothedPoints.length; i <= nextRawStartIndex && i < sourcePoints.length; i++) {
-    state.committedSmoothedPoints.push({ ...sourcePoints[i] })
+    const committedPt = { ...sourcePoints[i] }
+    state.committedSmoothedPoints.push(committedPt)
+    state.smoothedPointsBuffer[i] = committedPt
   }
   if (overrideAnchorAtEnd && nextRawStartIndex < state.committedSmoothedPoints.length) {
-    state.committedSmoothedPoints[nextRawStartIndex] = { ...overrideAnchorAtEnd }
+    const overridden = { ...overrideAnchorAtEnd }
+    state.committedSmoothedPoints[nextRawStartIndex] = overridden
+    state.smoothedPointsBuffer[nextRawStartIndex] = overridden
   }
   if (activeClusters && activeClusters.length > 0) {
     if (!state.committedProtectionClusters) {
       state.committedProtectionClusters = []
     }
+    const cursor = state.stageCursor as StrokePipelineStageCursor | undefined
+    const keySet = cursor?.committedClusterKeys
     for (const cluster of activeClusters) {
       if (cluster.endIndex <= nextRawStartIndex) {
-        const alreadyStored = state.committedProtectionClusters.some(
-          (c) => c.peakIndex === cluster.peakIndex && c.startIndex === cluster.startIndex
-        )
-        if (!alreadyStored) {
-          state.committedProtectionClusters.push(cluster)
+        if (keySet) {
+          const key = buildClusterKey(cluster)
+          if (!keySet.has(key)) {
+            keySet.add(key)
+            state.committedProtectionClusters.push(cluster)
+          }
+        } else {
+          const alreadyStored = state.committedProtectionClusters.some(
+            (c) => c.peakIndex === cluster.peakIndex && c.startIndex === cluster.startIndex
+          )
+          if (!alreadyStored) {
+            state.committedProtectionClusters.push(cluster)
+          }
         }
       }
     }
@@ -409,212 +410,6 @@ function executeSimplification(
   return buildCombinedSimplifiedPoints(state, activeKeyPoints)
 }
 
-/**
- * Stage 2 〜 Stage 5（ストローク分割・属性値平滑化・曲線生成・スタイル確定）の共通実行
- */
-function executeSplitThroughStylingStages(
-  emulatedPoints: PointerRawPoint[],
-  smoothedPoints: PointerRawPoint[],
-  cornerProtectionClusters: GeometricCornerCluster[],
-  simplifiedPoints: PointerRawPoint[],
-  state: StrokePipelineState,
-  options: StrokePipelineOptions
-): StrokePipelineResult {
-  const lastAnchorPoint =
-    state.fixedKeyPoints.length > 0
-      ? state.fixedKeyPoints[state.fixedKeyPoints.length - 1]
-      : null
-
-  if (simplifiedPoints.length === 0) {
-    return {
-      emulatedPoints,
-      smoothedPoints,
-      cornerProtectionClusters,
-      simplifiedPoints,
-      splitStrokes: [],
-      strokes: [],
-      corners: [],
-      lastAnchorPoint,
-      activeStartIndex: state.activeStartIndex,
-    }
-  }
-
-  // Stage 2: ストローク分割
-  const splitEnabled = options.split?.enabled ?? true
-  let splitStrokes: PointerRawPoint[][]
-  let corners: DetectedCorner[]
-
-  if (splitEnabled && simplifiedPoints.length >= 3) {
-    const splitRes = splitStrokeAtCorners(simplifiedPoints, options.split)
-    splitStrokes = splitRes.strokes
-    corners = splitRes.corners
-  } else {
-    splitStrokes = [simplifiedPoints]
-    corners = []
-  }
-
-  // Stage 3: 属性値平滑化（バイラテラル筆圧平滑化）
-  const bilateralEnabled = options.bilateral?.enabled ?? true
-  const interpolateEnabled = options.interpolate?.enabled ?? true
-  const taperEnabled = options.taper?.enabled ?? true
-  const applyUnit = options.taper?.applyUnit ?? 'group'
-  const spacingMode = options.interpolate?.spacingMode ?? 'fixed'
-
-  const bilateralStrokes = splitStrokes.map((seg) =>
-    bilateralEnabled ? filterPressureBilateral(seg, options.bilateral) : [...seg]
-  )
-
-  let taperedStrokes: StrokeStyledPoint[][]
-  let groupShortStrokeScaleOverride: number | undefined
-
-  if (interpolateEnabled && spacingMode === 'width-adaptive') {
-    const rawWidthStepRatio = options.interpolate?.widthStepRatio ?? DEFAULT_WIDTH_STEP_RATIO
-    const widthStepRatio = Math.max(
-      MIN_WIDTH_STEP_RATIO_LOWER_BOUND,
-      Math.min(MAX_WIDTH_STEP_RATIO_UPPER_BOUND, rawWidthStepRatio)
-    )
-    const minStepLength = Math.max(
-      MIN_WIDTH_ADAPTIVE_STEP_LOWER_BOUND,
-      options.interpolate?.minStepLength ?? DEFAULT_MIN_WIDTH_ADAPTIVE_STEP_LENGTH
-    )
-    const effectiveWidthOptions: ApplyWidthOptions = options.width ?? {
-      enabled: true,
-      baseLineWidth: options.interpolate?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH,
-      useProfileFactor: false,
-    }
-    const effectiveTaperOptions = taperEnabled ? options.taper : { enabled: false }
-    const defaultSubdivLength = Math.max(
-      minStepLength,
-      Math.min(effectiveWidthOptions.baseLineWidth * widthStepRatio, DEFAULT_ADAPTIVE_SUBDIVISION_LENGTH)
-    )
-    const arcTableOptions: CatmullRomInterpolationOptions = {
-      ...options.interpolate,
-      subdivisionMode: 'adaptive',
-      maxSubdivisionLength: options.interpolate?.maxSubdivisionLength ?? defaultSubdivLength,
-    }
-
-    // Stage 4（前段）: グループ全体の総弧長とセグメント開始オフセットを確定するため、先に適応弧長テーブルを構築
-    const arcTables = bilateralStrokes.map((seg) => buildCatmullRomArcTable(seg, arcTableOptions))
-    const segOffsets: number[] = new Array(arcTables.length)
-    let totalGroupLength = 0
-    for (let k = 0; k < arcTables.length; k++) {
-      segOffsets[k] = totalGroupLength
-      totalGroupLength += arcTables[k].totalArcLength
-    }
-
-    const groupShortStrokeScale = computeShortStrokeScale(totalGroupLength, effectiveWidthOptions)
-    groupShortStrokeScaleOverride = groupShortStrokeScale
-    const pressureSampleSpacing = Math.max(minStepLength, DEFAULT_ADAPTIVE_SUBDIVISION_LENGTH)
-
-    // Stage 4（評価器構築）: 動的サンプリング前の均等弧長サンプルから代表筆圧と太さ評価コンテキストを確定
-    let segmentEvaluators: StrokeGroupTaperEvaluator[]
-    let evalOffsets: number[]
-
-    if (applyUnit === 'group') {
-      const groupPressures: number[] = []
-      for (const arcTable of arcTables) {
-        groupPressures.push(...sampleCatmullRomUniformPressures(arcTable, pressureSampleSpacing))
-      }
-      const groupEvaluator = createStrokeGroupTaperEvaluator(
-        totalGroupLength,
-        groupPressures,
-        effectiveTaperOptions,
-        effectiveWidthOptions,
-        groupShortStrokeScale
-      )
-      segmentEvaluators = arcTables.map(() => groupEvaluator)
-      evalOffsets = segOffsets
-    } else {
-      segmentEvaluators = arcTables.map((arcTable) =>
-        createStrokeGroupTaperEvaluator(
-          arcTable.totalArcLength,
-          sampleCatmullRomUniformPressures(arcTable, pressureSampleSpacing),
-          effectiveTaperOptions,
-          effectiveWidthOptions,
-          groupShortStrokeScale
-        )
-      )
-      evalOffsets = arcTables.map(() => 0)
-    }
-
-    // Stage 4（再配分・入り抜き適用）: 累積位相 Φ(s) ＋等位相再配分でスタンプ点を生成し、同一コンテキストで最終筆圧を確定
-    const referenceAdaptiveStep = Math.max(
-      minStepLength,
-      effectiveWidthOptions.baseLineWidth * widthStepRatio
-    )
-    taperedStrokes = arcTables.map((arcTable, k) => {
-      const evaluator = segmentEvaluators[k]
-      const offset = evalOffsets[k]
-      const resampled = resampleCatmullRomArcTableWithArcLengths(arcTable, {
-        ...arcTableOptions,
-        stepLength: referenceAdaptiveStep,
-        stepLengthResolver: ({ point, segmentArcLength }) =>
-          Math.max(
-            minStepLength,
-            evaluator.evaluateLineWidth(offset + segmentArcLength, point.pressure) * widthStepRatio
-          ),
-      })
-
-      if (!taperEnabled || !evaluator.applied) {
-        return resampled.points
-      }
-      return resampled.points.map((pt, idx) => ({
-        ...pt,
-        pressure: evaluator.evaluatePressure(offset + resampled.arcLengths[idx], pt.pressure),
-      }))
-    })
-  } else {
-    // Stage 4: 曲線補間・入り抜きプロファイル正規化
-    const interpolatedStrokes = bilateralStrokes.map((seg) =>
-      interpolateEnabled ? interpolateCatmullRom(seg, options.interpolate) : seg
-    )
-
-    if (taperEnabled) {
-      if (applyUnit === 'group') {
-        taperedStrokes = normalizeStrokeGroupPressurePlateau(interpolatedStrokes, options.taper).strokes
-      } else {
-        taperedStrokes = interpolatedStrokes.map(
-          (seg) => normalizePressurePlateau(seg, options.taper).points
-        )
-      }
-    } else {
-      taperedStrokes = interpolatedStrokes
-    }
-  }
-
-  // Stage 5: スタイル確定（太さ・不透明度反映）
-  let styledStrokes = taperedStrokes
-  if (options.width) {
-    styledStrokes = applyWidthToStrokeGroup(styledStrokes, options.width, groupShortStrokeScaleOverride)
-  }
-  if (options.opacity) {
-    styledStrokes = applyOpacityToStrokeGroup(styledStrokes, options.opacity)
-  }
-
-  return {
-    emulatedPoints,
-    smoothedPoints,
-    cornerProtectionClusters,
-    simplifiedPoints,
-    splitStrokes,
-    strokes: styledStrokes,
-    corners,
-    lastAnchorPoint,
-    activeStartIndex: state.activeStartIndex,
-  }
-}
-
-function resolveEmulatedPoints(
-  rawPoints: readonly PointerRawPoint[],
-  options: StrokePipelineOptions
-): PointerRawPoint[] {
-  const emulation = options.emulation
-  if (emulation && emulation.enabled !== false && emulation.pattern !== 'raw') {
-    return emulateStrokePressure(rawPoints, emulation)
-  }
-  return rawPoints as PointerRawPoint[]
-}
-
 function buildEffectiveSmoothingOptions(options: StrokePipelineOptions): StrokeSmoothingOptions {
   const smoothing = options.smoothing ?? {}
   const cornerProtection = smoothing.cornerProtection ?? {}
@@ -629,47 +424,61 @@ function buildEffectiveSmoothingOptions(options: StrokePipelineOptions): StrokeS
   }
 }
 
-function findContextSliceStartIndex(
-  points: readonly PointerRawPoint[],
-  anchorIndex: number,
-  contextDistance: number
-): number {
-  let acc = 0
-  for (let i = anchorIndex; i > 0; i--) {
-    acc += Math.hypot(points[i].x - points[i - 1].x, points[i].y - points[i - 1].y)
-    if (acc >= contextDistance) {
-      return i - 1
-    }
-  }
-  return 0
-}
-
+/**
+ * Stage 1a（座標スムージング）: 確定済みインデックス（activeStartIndex）以降の未確定末尾のみを
+ * インプレースバッファ上で増分更新する。
+ */
 function resolveSmoothedPoints(
   state: StrokePipelineState,
-  emulatedPoints: PointerRawPoint[],
-  options: StrokePipelineOptions
+  rawPoints: readonly PointerRawPoint[],
+  options: StrokePipelineOptions,
+  includeCommittedClusters = true
 ): {
   smoothedPoints: PointerRawPoint[]
   cornerProtectionClusters: GeometricCornerCluster[]
   forcedKeepIndices?: ReadonlySet<number>
   lookaheadRadius: number
 } {
-  if (!options.smoothing?.enabled || emulatedPoints.length === 0) {
+  if (!state.smoothedPointsBuffer) {
+    state.smoothedPointsBuffer = []
+  }
+  const buffer = state.smoothedPointsBuffer
+  const totalCount = rawPoints.length
+
+  if (totalCount === 0) {
+    buffer.length = 0
     return {
-      smoothedPoints: emulatedPoints.map((p) => ({ ...p })),
+      smoothedPoints: buffer,
+      cornerProtectionClusters: [],
+      lookaheadRadius: 0,
+    }
+  }
+
+  // スムージング無効時は確定位置以降の末尾のみ追記する
+  if (!options.smoothing?.enabled) {
+    const startCopyIdx = Math.min(buffer.length, state.activeStartIndex)
+    buffer.length = totalCount
+    for (let i = startCopyIdx; i < totalCount; i++) {
+      buffer[i] = { ...rawPoints[i] }
+    }
+    return {
+      smoothedPoints: buffer,
       cornerProtectionClusters: [],
       lookaheadRadius: 0,
     }
   }
 
   const effectiveOptions = buildEffectiveSmoothingOptions(options)
-  const spatialSigma = Math.max(0.2, effectiveOptions.spatialSigma ?? DEFAULT_SMOOTHING_SPATIAL_SIGMA)
+  const spatialSigma = Math.max(
+    MIN_SMOOTHING_SPATIAL_SIGMA,
+    effectiveOptions.spatialSigma ?? DEFAULT_SMOOTHING_SPATIAL_SIGMA
+  )
   const cutoffMultiplier = Math.max(
     1.0,
     effectiveOptions.cutoffSigmaMultiplier ?? DEFAULT_SMOOTHING_CUTOFF_SIGMA_MULTIPLIER
   )
   const smoothMaxDist = spatialSigma * cutoffMultiplier
-  const pointerType = emulatedPoints[0]?.pointerType
+  const pointerType = rawPoints[0]?.pointerType
   const baseScale = getDeviceScale(pointerType, effectiveOptions.deviceScaleOptions)
   const arcOpts = effectiveOptions.cornerProtection?.arcFivePoint
   const sampleDistance = Math.max(
@@ -680,19 +489,23 @@ function resolveSmoothedPoints(
   const lookaheadRadius = Math.max(smoothMaxDist, 2 * sampleDistance)
 
   const committedPrefix = state.committedSmoothedPoints
-  const hasCommittedCache =
+  const hasCommittedPrefix =
     state.activeStartIndex > 0 &&
     committedPrefix !== undefined &&
     committedPrefix.length > state.activeStartIndex
 
-  if (!hasCommittedCache) {
-    const res = smoothStrokePointsWithAnalysis(emulatedPoints, effectiveOptions)
+  if (!hasCommittedPrefix) {
+    const res = smoothStrokePointsWithAnalysis(rawPoints, effectiveOptions)
+    buffer.length = res.points.length
+    for (let i = 0; i < res.points.length; i++) {
+      buffer[i] = res.points[i]
+    }
     const forced = new Set<number>()
     for (const c of res.splitClusters) {
       forced.add(c.peakIndex)
     }
     return {
-      smoothedPoints: res.points,
+      smoothedPoints: buffer,
       cornerProtectionClusters: res.protectionClusters,
       forcedKeepIndices: forced.size > 0 ? forced : undefined,
       lookaheadRadius,
@@ -700,21 +513,21 @@ function resolveSmoothedPoints(
   }
 
   const sliceStart = findContextSliceStartIndex(
-    emulatedPoints,
+    rawPoints,
     state.activeStartIndex,
     lookaheadRadius * SMOOTHING_CONTEXT_OVERLAP_MULTIPLIER
   )
   const localAnchorIndex = state.activeStartIndex - sliceStart
-  const sliceInput: PointerRawPoint[] = new Array(emulatedPoints.length - sliceStart)
+  const sliceInput: PointerRawPoint[] = new Array(totalCount - sliceStart)
   const lockedIndices = new Set<number>(effectiveOptions.lockedIndices)
 
-  for (let i = sliceStart; i < emulatedPoints.length; i++) {
+  for (let i = sliceStart; i < totalCount; i++) {
     const localIdx = i - sliceStart
     if (i <= state.activeStartIndex) {
       sliceInput[localIdx] = committedPrefix[i]
       lockedIndices.add(localIdx)
     } else {
-      sliceInput[localIdx] = emulatedPoints[i]
+      sliceInput[localIdx] = rawPoints[i]
     }
   }
 
@@ -723,12 +536,15 @@ function resolveSmoothedPoints(
     lockedIndices,
   })
 
-  const smoothedPoints: PointerRawPoint[] = new Array(emulatedPoints.length)
-  for (let i = 0; i <= state.activeStartIndex; i++) {
-    smoothedPoints[i] = { ...committedPrefix[i] }
+  // 0 .. activeStartIndex は syncCommittedSmoothingCache により既に buffer に格納済みのため、未確定末尾のみ更新
+  if (buffer.length <= state.activeStartIndex) {
+    for (let i = buffer.length; i <= state.activeStartIndex; i++) {
+      buffer[i] = committedPrefix[i]
+    }
   }
+  buffer.length = totalCount
   for (let i = localAnchorIndex + 1; i < sliceRes.points.length; i++) {
-    smoothedPoints[sliceStart + i] = sliceRes.points[i]
+    buffer[sliceStart + i] = sliceRes.points[i]
   }
 
   const forced = new Set<number>()
@@ -739,9 +555,13 @@ function resolveSmoothedPoints(
     }
   }
 
-  const mergedClusters: GeometricCornerCluster[] = [
-    ...(state.committedProtectionClusters ?? []),
-  ]
+  const committedClusters = state.committedProtectionClusters ?? []
+  const mergedClusters: GeometricCornerCluster[] = includeCommittedClusters
+    ? [...committedClusters]
+    : []
+  const cursor = state.stageCursor as StrokePipelineStageCursor | undefined
+  const keySet = cursor?.committedClusterKeys
+
   for (const c of sliceRes.protectionClusters) {
     const shifted: GeometricCornerCluster = {
       ...c,
@@ -750,6 +570,9 @@ function resolveSmoothedPoints(
       peakIndex: sliceStart + c.peakIndex,
     }
     if (shifted.endIndex > state.activeStartIndex) {
+      if (keySet && keySet.has(buildClusterKey(shifted))) {
+        continue
+      }
       const duplicate = mergedClusters.some(
         (prev) => prev.peakIndex === shifted.peakIndex && prev.startIndex === shifted.startIndex
       )
@@ -760,74 +583,88 @@ function resolveSmoothedPoints(
   }
 
   return {
-    smoothedPoints,
+    smoothedPoints: buffer,
     cornerProtectionClusters: mergedClusters,
     forcedKeepIndices: forced.size > 0 ? forced : undefined,
     lookaheadRadius,
   }
 }
 
+function advanceStrokePipelineStage1(
+  state: StrokePipelineState,
+  newPoints: readonly PointerRawPoint[],
+  options: StrokePipelineOptions,
+  isFinish: boolean,
+  includeCommittedClusters = true
+): {
+  smoothedPoints: PointerRawPoint[]
+  cornerProtectionClusters: GeometricCornerCluster[]
+  simplifiedPoints: PointerRawPoint[]
+} {
+  for (let i = 0; i < newPoints.length; i++) {
+    state.rawPoints.push(newPoints[i])
+  }
+
+  const { smoothedPoints, cornerProtectionClusters, forcedKeepIndices, lookaheadRadius } =
+    resolveSmoothedPoints(state, state.rawPoints, options, includeCommittedClusters)
+  const simplifiedPoints = executeSimplification(
+    state,
+    smoothedPoints,
+    options,
+    isFinish,
+    forcedKeepIndices,
+    lookaheadRadius,
+    cornerProtectionClusters
+  )
+
+  return { smoothedPoints, cornerProtectionClusters, simplifiedPoints }
+}
+
 /**
- * リアルタイム入力用: 新しいポインタ点群を状態に追記し、全ステージのパイプライン処理を実行する
+ * リアルタイム入力用: 新しいポインタ点群を状態に追記し、確定インデックスから増分で全ステージを実行する
  */
 export function pushStrokePipeline(
   state: StrokePipelineState,
   newPoints: readonly PointerRawPoint[],
   options: StrokePipelineOptions = {}
 ): StrokePipelineResult {
-  for (let i = 0; i < newPoints.length; i++) {
-    state.rawPoints.push(newPoints[i])
-  }
+  const useIncrementalCursor = options.rdp?.incremental?.enabled ?? true
+  getOrCreateStageCursor(state, options)
 
-  const emulatedPoints = resolveEmulatedPoints(state.rawPoints, options)
-  const { smoothedPoints, cornerProtectionClusters, forcedKeepIndices, lookaheadRadius } =
-    resolveSmoothedPoints(state, emulatedPoints, options)
-  const simplifiedPoints = executeSimplification(
-    state,
-    smoothedPoints,
-    options,
-    false,
-    forcedKeepIndices,
-    lookaheadRadius,
-    cornerProtectionClusters
-  )
+  const { smoothedPoints, cornerProtectionClusters, simplifiedPoints } =
+    advanceStrokePipelineStage1(state, newPoints, options, false, true)
 
-  return executeSplitThroughStylingStages(
-    emulatedPoints,
+  return executeStagesFromSimplifiedPoints(
     smoothedPoints,
     cornerProtectionClusters,
     simplifiedPoints,
     state,
-    options
+    options,
+    useIncrementalCursor,
+    false
   )
 }
 
 /**
- * リアルタイム入力完了用: 残余区間の最終処理を実行し、全ステージの結果を返却して状態をリセットする
+ * リアルタイム入力完了用: 確定インデックスを引き継いで残余末尾区間の最終処理を実行し、状態をリセットする
  */
 export function finishStrokePipeline(
   state: StrokePipelineState,
   options: StrokePipelineOptions = {}
 ): StrokePipelineResult {
-  const emulatedPoints = resolveEmulatedPoints(state.rawPoints, options)
-  const { smoothedPoints, cornerProtectionClusters, forcedKeepIndices, lookaheadRadius } =
-    resolveSmoothedPoints(state, emulatedPoints, options)
-  const simplifiedPoints = executeSimplification(
-    state,
-    smoothedPoints,
-    options,
-    true,
-    forcedKeepIndices,
-    lookaheadRadius,
-    cornerProtectionClusters
-  )
-  const result = executeSplitThroughStylingStages(
-    emulatedPoints,
+  const useIncrementalCursor = options.rdp?.incremental?.enabled ?? true
+  getOrCreateStageCursor(state, options)
+
+  const { smoothedPoints, cornerProtectionClusters, simplifiedPoints } =
+    advanceStrokePipelineStage1(state, [], options, true, true)
+  const result = executeStagesFromSimplifiedPoints(
     smoothedPoints,
     cornerProtectionClusters,
     simplifiedPoints,
     state,
-    options
+    options,
+    useIncrementalCursor,
+    true
   )
 
   resetStrokePipelineState(state)
@@ -844,19 +681,13 @@ export function runStrokePipeline(
   const state = createStrokePipelineState()
 
   if (options.simulateIncremental && (options.rdp?.incremental?.enabled ?? true)) {
-    const emulatedPoints = resolveEmulatedPoints(rawPoints, options)
-    // エミュレーションは一度だけ適用済みのものを用い、1点ずつ逐次入力してインクリメンタル挙動を再現
-    const stepOptions: StrokePipelineOptions = {
-      ...options,
-      emulation: undefined,
+    getOrCreateStageCursor(state, options)
+    for (let i = 0; i < rawPoints.length; i++) {
+      advanceStrokePipelineStage1(state, [rawPoints[i]], options, false, false)
     }
-    for (let i = 0; i < emulatedPoints.length; i++) {
-      pushStrokePipeline(state, [emulatedPoints[i]], stepOptions)
-    }
-    return finishStrokePipeline(state, stepOptions)
+    return finishStrokePipeline(state, options)
   }
 
-  // 一括処理（ただし simulateIncremental が false の場合は一括 RDP として実行）
   const batchOptions: StrokePipelineOptions = {
     ...options,
     rdp: {
@@ -868,6 +699,6 @@ export function runStrokePipeline(
     },
   }
 
-  pushStrokePipeline(state, rawPoints, batchOptions)
+  advanceStrokePipelineStage1(state, rawPoints, batchOptions, false, true)
   return finishStrokePipeline(state, batchOptions)
 }

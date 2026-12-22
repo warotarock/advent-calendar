@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
-  emulateStrokePressure,
+  applySmoothTaperedPressure,
+  createRealtimePressureEmulator,
   filterPressureBilateral,
   PointerRawPoint,
 } from '../src'
@@ -53,31 +54,82 @@ describe('filterPressureBilateral', () => {
   })
 })
 
-describe('emulateStrokePressure', () => {
-  it('generates reproducible pressure curves for different patterns', () => {
+describe('pressure emulator', () => {
+  it('createRealtimePressureEmulator matches step-by-step and batch execution with the same seed', () => {
+    const base: PointerRawPoint[] = []
+    for (let i = 0; i < 30; i++) {
+      base.push(createPoint(i * 8, 0, 0.6, i))
+    }
+
+    const patterns = ['constant', 'mild-jitter', 'severe-noise', 'mid-accent'] as const
+    for (const pattern of patterns) {
+      const batchEmulator = createRealtimePressureEmulator({
+        pattern,
+        seed: 42,
+        constantPressure: 0.75,
+        accentPeriod: 100,
+      })
+      const batchResult = batchEmulator(base)
+
+      const stepEmulator = createRealtimePressureEmulator({
+        pattern,
+        seed: 42,
+        constantPressure: 0.75,
+        accentPeriod: 100,
+      })
+      const stepResult: PointerRawPoint[] = []
+      for (const pt of base) {
+        stepResult.push(...stepEmulator([pt]))
+      }
+
+      expect(stepResult).toHaveLength(batchResult.length)
+      for (let i = 0; i < batchResult.length; i++) {
+        expect(stepResult[i].pressure).toBeCloseTo(batchResult[i].pressure, 12)
+      }
+    }
+  })
+
+  it('keeps original pressure in realtime for raw/smooth-tapered and modulates other patterns within [0.02, 1.0]', () => {
+    const base: PointerRawPoint[] = []
+    for (let i = 0; i < 40; i++) {
+      base.push(createPoint(i * 10, 0, 0.5, i))
+    }
+
+    for (const pattern of ['raw', 'smooth-tapered'] as const) {
+      const out = createRealtimePressureEmulator({ pattern, seed: 1 })(base)
+      for (const pt of out) {
+        expect(pt.pressure).toBeCloseTo(0.5, 12)
+      }
+    }
+
+    const constantOut = createRealtimePressureEmulator({
+      pattern: 'constant',
+      constantPressure: 0.35,
+    })(base)
+    expect(constantOut[5].pressure).toBeCloseTo(0.35, 3)
+
+    for (const pattern of ['mild-jitter', 'severe-noise', 'mid-accent'] as const) {
+      const out = createRealtimePressureEmulator({ pattern, seed: 999 })(base)
+      expect(out).toHaveLength(base.length)
+      for (const pt of out) {
+        expect(pt.pressure).toBeGreaterThanOrEqual(0.02)
+        expect(pt.pressure).toBeLessThanOrEqual(1.0)
+      }
+      const unique = new Set(out.map((p) => p.pressure.toFixed(4)))
+      expect(unique.size).toBeGreaterThan(1)
+    }
+  })
+
+  it('applySmoothTaperedPressure generates tapered pressure across total stroke length', () => {
     const base: PointerRawPoint[] = []
     for (let i = 0; i <= 20; i++) {
       base.push(createPoint(i * 10, 0, 0.5, i))
     }
 
-    const smooth = emulateStrokePressure(base, { pattern: 'smooth-tapered' })
+    const smooth = applySmoothTaperedPressure(base)
+    expect(smooth).toHaveLength(base.length)
     expect(smooth[0].pressure).toBeLessThan(smooth[10].pressure)
     expect(smooth[20].pressure).toBeLessThan(smooth[10].pressure)
-
-    const jitterA = emulateStrokePressure(base, { pattern: 'mild-jitter', seed: 42 })
-    const jitterB = emulateStrokePressure(base, { pattern: 'mild-jitter', seed: 42 })
-    expect(jitterA).toEqual(jitterB)
-
-    const constantCustom = emulateStrokePressure(base, {
-      pattern: 'constant',
-      constantPressure: 0.35,
-    })
-    expect(constantCustom[5].pressure).toBeCloseTo(0.35, 3)
-
-    const zeroNoise = emulateStrokePressure(base, {
-      pattern: 'mild-jitter',
-      noiseLevel: 0,
-    })
-    expect(zeroNoise).toEqual(smooth)
+    expect(smooth[10].pressure).toBeCloseTo(0.8, 5)
   })
 })

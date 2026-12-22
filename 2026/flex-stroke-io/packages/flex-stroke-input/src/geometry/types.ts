@@ -56,7 +56,7 @@ export const DEFAULT_CORNER_DETECTION_MODE: CornerDetectionMode = 'arc-five-poin
 export const DEFAULT_ARC_FIVE_POINT_SAMPLE_DISTANCE_SCALE = 1.0
 
 /** arc-five-point: 弧長サンプリング距離 d の最小許容値（ピクセル） */
-export const MIN_ARC_FIVE_POINT_SAMPLE_DISTANCE = 2.0
+export const MIN_ARC_FIVE_POINT_SAMPLE_DISTANCE = 0.05
 
 /** arc-five-point: 各サンプル位置での微小重心平均半径の既定値（ピクセル） */
 export const DEFAULT_ARC_FIVE_POINT_LOCAL_CENTROID_RADIUS = 1.5

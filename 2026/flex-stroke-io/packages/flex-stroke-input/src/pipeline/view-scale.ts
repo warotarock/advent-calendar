@@ -5,9 +5,19 @@ import {
   StrokeSplitOptions,
 } from '../geometry/types'
 import { DEFAULT_INTERPOLATION_STEP_LENGTH } from '../interpolate/catmull-rom'
-import { CatmullRomInterpolationOptions } from '../interpolate/types'
+import {
+  DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_RADIUS,
+  DEFAULT_SG_AUTO_TUNE_REALTIME_QUANTIZE_STEP,
+  DEFAULT_SG_MAX_DISPLACEMENT,
+  DEFAULT_SG_WINDOW_RADIUS,
+} from '../interpolate/savitzky-golay'
+import {
+  CatmullRomInterpolationOptions,
+  SavitzkyGolayAutoTuneOptions,
+  SavitzkyGolayOptions,
+} from '../interpolate/types'
 import { DEFAULT_BILATERAL_SPATIAL_SIGMA } from '../pressure/bilateral-filter'
-import { BilateralPressureFilterOptions, PressureEmulationOptions } from '../pressure/types'
+import { BilateralPressureFilterOptions } from '../pressure/types'
 import {
   DEFAULT_SMOOTHING_MAX_DISPLACEMENT,
   DEFAULT_SMOOTHING_SPATIAL_SIGMA,
@@ -35,16 +45,21 @@ export const DEFAULT_MIN_VIEW_SCALE = 0.05
  * 画面空間の距離パラメータをワールド座標へ換算する際の既定下限値（ピクセル）
  */
 export const DEFAULT_VIEW_SCALE_LOWER_BOUNDS = {
-  smoothingSpatialSigma: 0.2,
-  smoothingMaxDisplacement: 0.1,
-  rdpEpsilon: 0.05,
-  commitWindowLength: 10.0,
-  minCommitStepDistance: 4.0,
-  cornerBaseUnitPx: 0.5,
-  arcFivePointSampleDistance: 2.0,
+  smoothingSpatialSigma: 0.02,
+  smoothingMaxDisplacement: 0.01,
+  rdpEpsilon: 0.005,
+  commitWindowLength: 0.5,
+  minCommitStepDistance: 0.2,
+  cornerBaseUnitPx: 0.1,
+  arcFivePointSampleDistance: 0.05,
   arcFivePointLocalCentroidRadius: 0.0,
-  bilateralSpatialSigma: 0.5,
-  interpolationStepLength: 0.5,
+  bilateralSpatialSigma: 0.05,
+  interpolationStepLength: 0.02,
+  savitzkyGolayWindowRadius: 0.1,
+  savitzkyGolaySampleSpacing: 0.02,
+  savitzkyGolayMaxDisplacement: 0.01,
+  savitzkyGolayAutoTuneMaxWindowRadius: 0.1,
+  savitzkyGolayAutoTuneRealtimeQuantizeStep: 0.05,
 } as const
 
 export type ResolvedStrokeViewScaleLowerBounds = Record<
@@ -79,6 +94,16 @@ export interface ScreenSpaceStrokePipelineOptions {
   bilateralSpatialSigma?: number
   /** 'fixed' モード時の補間サンプリング間隔（画面 px） */
   interpolationStepLength?: number
+  /** Stage 4 Savitzky-Golay フィルタの片側窓長（画面 px） */
+  savitzkyGolayWindowRadius?: number
+  /** Stage 4 Savitzky-Golay フィルタの内部等間隔サンプル距離（画面 px） */
+  savitzkyGolaySampleSpacing?: number
+  /** Stage 4 Savitzky-Golay フィルタの最大許容変位（画面 px） */
+  savitzkyGolayMaxDisplacement?: number
+  /** Stage 4 Savitzky-Golay 自動調整時の最大半窓長（画面 px） */
+  savitzkyGolayAutoTuneMaxWindowRadius?: number
+  /** Stage 4 Savitzky-Golay リアルタイム自動調整の半窓長量子化ステップ（画面 px） */
+  savitzkyGolayAutoTuneRealtimeQuantizeStep?: number
 }
 
 /**
@@ -86,7 +111,6 @@ export interface ScreenSpaceStrokePipelineOptions {
  * （太さ連動サンプリング、入り抜き、角度閾値、無次元比率、反復回数など）
  */
 export interface CanvasSpaceStrokePipelineOptions {
-  emulation?: PressureEmulationOptions & { enabled?: boolean }
   smoothing?: Omit<
     StrokeSmoothingOptions,
     'spatialSigma' | 'maxDisplacement' | 'deviceScaleOptions' | 'cornerProtection'
@@ -107,11 +131,20 @@ export interface CanvasSpaceStrokePipelineOptions {
     arcFivePoint?: Omit<ArcFivePointCornerOptions, 'sampleDistance' | 'localCentroidRadius'>
   }
   bilateral?: Omit<BilateralPressureFilterOptions, 'spatialSigma'> & { enabled?: boolean }
-  interpolate?: Omit<CatmullRomInterpolationOptions, 'stepLength'> & {
+  interpolate?: Omit<CatmullRomInterpolationOptions, 'stepLength' | 'savitzkyGolay'> & {
     enabled?: boolean
     spacingMode?: StrokeInterpolationSpacingMode
     widthStepRatio?: number
     minStepLength?: number
+    savitzkyGolay?: Omit<
+      SavitzkyGolayOptions,
+      'windowRadius' | 'sampleSpacing' | 'maxDisplacement' | 'autoTune'
+    > & {
+      autoTune?: Omit<
+        SavitzkyGolayAutoTuneOptions,
+        'maxWindowRadius' | 'realtimeQuantizeStep'
+      >
+    }
   }
   taper?: PlateauPressureOptions & {
     applyUnit?: 'group' | 'segment'
@@ -165,6 +198,52 @@ function scaleArcFivePointOptions(
       rawCentroidRadius > 0
         ? scaleViewDistance(rawCentroidRadius, viewScale, bounds.arcFivePointLocalCentroidRadius)
         : 0,
+  }
+}
+
+function scaleSavitzkyGolayOptions(
+  sg: SavitzkyGolayOptions | undefined,
+  viewScale: number,
+  bounds: ResolvedStrokeViewScaleLowerBounds
+): SavitzkyGolayOptions | undefined {
+  if (sg === undefined) {
+    return undefined
+  }
+  const rawMaxDisp = sg.maxDisplacement ?? DEFAULT_SG_MAX_DISPLACEMENT
+  const scaledAutoTune =
+    sg.autoTune !== undefined
+      ? {
+          ...sg.autoTune,
+          maxWindowRadius: scaleViewDistance(
+            sg.autoTune.maxWindowRadius ?? DEFAULT_SG_AUTO_TUNE_MAX_WINDOW_RADIUS,
+            viewScale,
+            bounds.savitzkyGolayAutoTuneMaxWindowRadius
+          ),
+          realtimeQuantizeStep: scaleOptionalPositiveDistance(
+            sg.autoTune.realtimeQuantizeStep ?? DEFAULT_SG_AUTO_TUNE_REALTIME_QUANTIZE_STEP,
+            viewScale,
+            bounds.savitzkyGolayAutoTuneRealtimeQuantizeStep
+          ),
+        }
+      : undefined
+
+  return {
+    ...sg,
+    windowRadius: scaleViewDistance(
+      sg.windowRadius ?? DEFAULT_SG_WINDOW_RADIUS,
+      viewScale,
+      bounds.savitzkyGolayWindowRadius
+    ),
+    sampleSpacing: scaleOptionalPositiveDistance(
+      sg.sampleSpacing,
+      viewScale,
+      bounds.savitzkyGolaySampleSpacing
+    ),
+    maxDisplacement:
+      rawMaxDisp > 0
+        ? scaleViewDistance(rawMaxDisp, viewScale, bounds.savitzkyGolayMaxDisplacement)
+        : rawMaxDisp,
+    ...(scaledAutoTune !== undefined ? { autoTune: scaledAutoTune } : {}),
   }
 }
 
@@ -285,16 +364,29 @@ export function scaleStrokePipelineOptions(
     }
   }
 
-  // Stage 4: 曲線生成（'fixed' モード時の stepLength のみズーム換算）
+  // Stage 4: 曲線生成（'fixed' モード時の stepLength のみズーム換算、Savitzky-Golay の距離パラメータは両モードで換算）
   const interpEnabled = options.interpolate?.enabled ?? true
-  if (interpEnabled && options.interpolate?.spacingMode !== 'width-adaptive') {
-    result.interpolate = {
-      ...options.interpolate,
-      stepLength: scaleViewDistance(
-        options.interpolate?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH,
-        viewScale,
-        bounds.interpolationStepLength
-      ),
+  if (interpEnabled) {
+    const scaledSg = scaleSavitzkyGolayOptions(
+      options.interpolate?.savitzkyGolay,
+      viewScale,
+      bounds
+    )
+    const shouldScaleStep = options.interpolate?.spacingMode !== 'width-adaptive'
+    if (shouldScaleStep || scaledSg !== undefined) {
+      result.interpolate = {
+        ...options.interpolate,
+        ...(shouldScaleStep
+          ? {
+              stepLength: scaleViewDistance(
+                options.interpolate?.stepLength ?? DEFAULT_INTERPOLATION_STEP_LENGTH,
+                viewScale,
+                bounds.interpolationStepLength
+              ),
+            }
+          : {}),
+        ...(scaledSg !== undefined ? { savitzkyGolay: scaledSg } : {}),
+      }
     }
   }
 
@@ -325,7 +417,6 @@ export function createViewScaledStrokePipelineOptions(
   }
 
   const unscaled: StrokePipelineOptions = {
-    emulation: canvasOptions.emulation,
     smoothing: canvasOptions.smoothing
       ? {
           ...canvasOptions.smoothing,
@@ -377,6 +468,45 @@ export function createViewScaledStrokePipelineOptions(
       ...canvasOptions.interpolate,
       ...(screenOptions.interpolationStepLength !== undefined
         ? { stepLength: screenOptions.interpolationStepLength }
+        : {}),
+      ...(canvasOptions.interpolate?.savitzkyGolay !== undefined ||
+      screenOptions.savitzkyGolayWindowRadius !== undefined ||
+      screenOptions.savitzkyGolaySampleSpacing !== undefined ||
+      screenOptions.savitzkyGolayMaxDisplacement !== undefined ||
+      screenOptions.savitzkyGolayAutoTuneMaxWindowRadius !== undefined ||
+      screenOptions.savitzkyGolayAutoTuneRealtimeQuantizeStep !== undefined
+        ? {
+            savitzkyGolay: {
+              ...canvasOptions.interpolate?.savitzkyGolay,
+              ...(screenOptions.savitzkyGolayWindowRadius !== undefined
+                ? { windowRadius: screenOptions.savitzkyGolayWindowRadius }
+                : {}),
+              ...(screenOptions.savitzkyGolaySampleSpacing !== undefined
+                ? { sampleSpacing: screenOptions.savitzkyGolaySampleSpacing }
+                : {}),
+              ...(screenOptions.savitzkyGolayMaxDisplacement !== undefined
+                ? { maxDisplacement: screenOptions.savitzkyGolayMaxDisplacement }
+                : {}),
+              ...(canvasOptions.interpolate?.savitzkyGolay?.autoTune !== undefined ||
+              screenOptions.savitzkyGolayAutoTuneMaxWindowRadius !== undefined ||
+              screenOptions.savitzkyGolayAutoTuneRealtimeQuantizeStep !== undefined
+                ? {
+                    autoTune: {
+                      ...canvasOptions.interpolate?.savitzkyGolay?.autoTune,
+                      ...(screenOptions.savitzkyGolayAutoTuneMaxWindowRadius !== undefined
+                        ? { maxWindowRadius: screenOptions.savitzkyGolayAutoTuneMaxWindowRadius }
+                        : {}),
+                      ...(screenOptions.savitzkyGolayAutoTuneRealtimeQuantizeStep !== undefined
+                        ? {
+                            realtimeQuantizeStep:
+                              screenOptions.savitzkyGolayAutoTuneRealtimeQuantizeStep,
+                          }
+                        : {}),
+                    },
+                  }
+                : {}),
+            },
+          }
         : {}),
     },
     taper: canvasOptions.taper,
