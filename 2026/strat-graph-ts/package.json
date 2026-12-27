@@ -1,0 +1,13 @@
+{
+  "name": "strat-graph-ts",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["packages/*"],
+  "scripts": {
+    "build": "npm run build --workspaces",
+    "pack": "cd packages/npm-lib && npm pack --pack-destination ../../build",
+    "copy-local-npm": "npm run build && node ./scripts/copy-local-npm.js",
+    "vsix-build": "npm --workspace packages/vscode-ext run vsix",
+    "vsix-install": "code --install-extension ./dist/strat-graph-ts-vscode.vsix"
+  }
+}

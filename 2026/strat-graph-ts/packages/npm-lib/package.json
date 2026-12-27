@@ -1,0 +1,20 @@
+{
+  "name": "strat-graph",
+  "version": "0.1.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "files": ["dist"],
+  "scripts": {
+    "build:core": "cd ../core && npm run build",
+    "build:bundle": "node ./build-bundle.js",
+    "build": "npm run build:core",
+    "prepack": "npm run build"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "typescript": "^5.0.0",
+    "@types/node": "^20.0.0",
+    "esbuild": "^0.19.0",
+    "dts-bundle-generator": "^6.4.0"
+  }
+}

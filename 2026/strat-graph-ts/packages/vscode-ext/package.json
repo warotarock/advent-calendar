@@ -1,0 +1,85 @@
+{
+  "name": "strat-graph-ts-vscode",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.74.0"
+  },
+  "activationEvents": [
+    "onLanguage:typescript",
+    "onCommand:stratGraphTs.openNodeEditor",
+    "onCommand:stratGraphTs.createInitialGraphFile",
+    "onCommand:stratGraphTs.resetCurrentGraphFile"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "stratGraphTs.nodeEditor",
+        "displayName": "Strat Graph Node Editor",
+        "selector": [
+          {
+            "filenamePattern": "*.ts"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "stratGraphTs.openNodeEditor",
+        "title": "Open with Strat Graph Node Editor"
+      },
+      {
+        "command": "stratGraphTs.createInitialGraphFile",
+        "title": "Create Strat Graph Template File"
+      },
+      {
+        "command": "stratGraphTs.resetCurrentGraphFile",
+        "title": "Reset Current Graph File to Template"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "command": "stratGraphTs.openNodeEditor",
+          "when": "resourceExtname == .ts",
+          "group": "navigation@90"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Strat Graph",
+      "properties": {
+        "stratGraphTs.colorMode": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "default": "dark",
+          "description": "Color mode for the node editor"
+        }
+      }
+    }
+  },
+  "publisher": "your-publisher-name",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/warotarock/strat-graph-ts.git"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@strat-graph-ts/core": "*",
+    "lit": "^2.8.0",
+    "typescript": "^5.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.74.0",
+    "esbuild": "^0.27.4",
+    "@vscode/vsce": "^2.0.0"
+  },
+  "scripts": {
+    "build-extension": "node ./build-extension.js",
+    "build-media": "npx esbuild editor-media/src/node-editor-app.ts --bundle --format=esm --platform=browser --sourcemap --tsconfig=editor-media/tsconfig.json --outfile=media/nodeEditorLit.bundle.js",
+    "build": "npm run build-extension && npm run build-media",
+    "vsix": "npm run build && node -e \"require('fs').mkdirSync(require('path').resolve(__dirname, '../../dist'), { recursive: true });\" && npx vsce package --no-dependencies --out ../../dist/strat-graph-ts-vscode.vsix"
+  }
+}
