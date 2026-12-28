@@ -1,0 +1,8 @@
+{
+  "include": ["src/**/*.dplx"],
+  "outDir": "./dist",
+  "compilerOptions": {
+    "target": "ES2022",
+    "strict": true
+  }
+}

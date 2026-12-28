@@ -1,0 +1,130 @@
+// ============================================================================
+// 01_syntax_basics.dplx
+// 基本構文・インデントブロック・リテラル・関数・クラスの網羅サンプル
+// ============================================================================
+
+import { EventEmitter } from 'events'
+
+// 型エイリアスと変数宣言（行末セミコロンなし）
+export type LogLevel = 'info' | 'warn' | 'error'
+
+const appName = 'DuplexLang Demo'
+let counter = 0
+
+// ----------------------------------------------------------------------------
+// 条件分岐（if / else if / else）と 繰り返し（for）
+// ----------------------------------------------------------------------------
+function checkThreshold(value: number): string
+  if value > 100
+    return 'high'
+  else if value === 100
+    return 'exact'
+  else
+    // 1行ブレース形式も利用可能
+    if value < 0 { return 'negative' }
+    return 'normal'
+
+function sumItems(items: Array<{ value: number }>): number
+  let total = 0
+  for let i = 0; i < 3; i++
+    total += i
+
+  for const item of items
+    total += item.value
+
+  return total
+
+// ----------------------------------------------------------------------------
+// インデントブロック形式の配列・オブジェクトリテラル（カンマ不要）
+// ----------------------------------------------------------------------------
+const tags = []
+  'compiler'
+  'static-analysis'
+  // 空行やコメント行は無視される（undefined にはならない）
+
+  'zero-cost'
+  []
+    'nested-a'
+    'nested-b'
+
+const config = {}
+  name: appName
+  level: 'info' as LogLevel
+  retries: 3
+  features: {}
+    strictIndent: true
+    noSemicolon: true
+
+// ----------------------------------------------------------------------------
+// 拡張インデント形式の関数定義とアロー関数
+// ----------------------------------------------------------------------------
+function formatGreeting()
+  arguments
+    /** 表示対象の名前 */
+    name: string
+    /** 試行回数 */
+    count: number
+  returns
+    /** 整形済みメッセージ */
+    string
+  body
+    return 'Hello, ' + name + ' (#' + count.toFixed(0) + ')'
+
+const logFormatted = () => {}
+  arguments
+    level: LogLevel
+    message: string
+  returns
+    void
+  body
+    console.log('[' + level + '] ' + message)
+
+// ----------------------------------------------------------------------------
+// 関数呼び出し（全引数インデント形式・残余引数インデント形式）
+// ----------------------------------------------------------------------------
+function runSyntaxDemo()
+  // 全引数インデントブロック形式
+  const greeting = formatGreeting()
+    'Alice'
+    1
+
+  logFormatted()
+    'info'
+    greeting
+
+  // 残余引数インデントブロック形式（トレイリング引数構文）
+  const emitter = new EventEmitter()
+  emitter.on('ready')
+    () => {}
+      console.log('Emitter is ready!')
+
+// ----------------------------------------------------------------------------
+// クラス定義（extends / implements / public / private）
+// ----------------------------------------------------------------------------
+interface Printable
+  print(): void
+
+class BaseService
+  protected
+    serviceId = 'base'
+
+export class DemoService
+  extends
+    BaseService
+  implements
+    Printable
+
+  public
+    version = '1.0.0'
+    active = true
+
+  private
+    secretCount: number
+
+  constructor(initialCount: number)
+    super()
+    this.secretCount = initialCount
+
+  print()
+    console.log(this.serviceId + ' v' + this.version)
+    console.log('count=' + this.secretCount.toString())

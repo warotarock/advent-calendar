@@ -1,0 +1,52 @@
+{
+  "name": "duplexlang-vscode",
+  "displayName": "DuplexLang (.dplx)",
+  "description": "Syntax highlighting, static task lifecycle diagnostics, go to definition, and outline for DuplexLang (.dplx)",
+  "version": "0.1.0",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Programming Languages"
+  ],
+  "activationEvents": [
+    "onLanguage:duplexlang"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "languages": [
+      {
+        "id": "duplexlang",
+        "aliases": ["DuplexLang", "dplx"],
+        "extensions": [".dplx"],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "duplexlang",
+        "scopeName": "source.dplx",
+        "path": "./syntaxes/dplx.tmLanguage.json"
+      }
+    ],
+    "semanticTokenScopes": [
+      {
+        "language": "duplexlang",
+        "scopes": {
+          "task": ["keyword.control.task.dplx"],
+          "scope": ["keyword.control.scope.dplx"]
+        }
+      }
+    ]
+  },
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "vscode-languageclient": "^9.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "@types/vscode": "^1.85.0"
+  }
+}

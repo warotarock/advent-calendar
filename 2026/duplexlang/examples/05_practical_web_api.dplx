@@ -1,0 +1,86 @@
+// ============================================================================
+// 05_practical_web_api.dplx
+// 実践ドメイン例：Web API ハンドラ + 排他ロック + DBトランザクション + 既存APIラッパー
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 1. 既存 API（Express / DB ドライバ等）のラッパー定義イメージ
+// ----------------------------------------------------------------------------
+type RawRequest = { params: { orderId: string }, userId: string }
+type RawResponse = { status: (code: number) => RawResponse, json: (body: unknown) => void }
+type DbLock = { resource: string }
+type DbTx = { id: string }
+
+function receiveRequest(req: RawRequest, res: RawResponse): RawResponse todo SendResponseTask
+  return res
+
+function sendJson(res: RawResponse, status: number, body: unknown) completes res: SendResponseTask
+  res.status(status).json(body)
+
+async function acquireLock(resource: string): Promise<DbLock> todo ReleaseLockTask
+  return {}
+    resource: resource
+
+function releaseLock(lock: DbLock) completes lock: ReleaseLockTask
+  console.log('Lock released: ' + lock.resource)
+
+async function startOrderTx(): Promise<DbTx> todo (CommitTxTask & WriteAuditTask) | RollbackTxTask
+  return {}
+    id: 'tx-order-01'
+
+async function commitTx(tx: DbTx) completes tx: CommitTxTask
+  console.log('Committed ' + tx.id)
+
+async function writeOrderAudit(tx: DbTx, actor: string) completes tx: WriteAuditTask
+  console.log('Audit by ' + actor + ' for ' + tx.id)
+
+async function rollbackTx(tx: DbTx) completes tx: RollbackTxTask
+  console.log('Rolled back ' + tx.id)
+
+// ----------------------------------------------------------------------------
+// 2. 実践的な非同期リクエストハンドラ
+//    どの分岐を通っても「ロック解放」「Tx確定またはロールバック」「HTTP応答」を保証
+// ----------------------------------------------------------------------------
+export async function handleCancelOrder()
+  arguments
+    req: RawRequest
+    rawRes: RawResponse
+  returns
+    Promise<void>
+  body
+    const res = receiveRequest(req, rawRes)
+    const orderId = req.params.orderId
+
+    if orderId === ''
+      sendJson(res, 400, { error: 'orderId is required' })
+      return
+
+    const lock = await acquireLock('order:' + orderId)
+    const tx = await startOrderTx()
+
+    const canCancel = checkOrderCancellable(orderId)
+    if !canCancel
+      await rollbackTx(tx)
+      releaseLock(lock)
+      sendJson()
+        res
+        409
+        {}
+          error: 'Order cannot be cancelled'
+          orderId: orderId
+      return
+
+    await commitTx(tx)
+    await writeOrderAudit(tx, req.userId)
+    releaseLock(lock)
+
+    sendJson()
+      res
+      200
+      {}
+        status: 'cancelled'
+        orderId: orderId
+
+// 純粋関数（タスクを消費しない）
+function checkOrderCancellable(orderId: string): boolean
+  return orderId.startsWith('ORD-')

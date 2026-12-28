@@ -1,0 +1,12 @@
+{
+  "name": "duplexlang",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=packages/core && npm run build --workspace=packages/cli && npm run build --workspace=packages/lsp && npm run build --workspace=packages/vscode",
+    "test": "npm test --workspace=packages/core"
+  }
+}

@@ -1,0 +1,143 @@
+// ============================================================================
+// 02_task_lifecycle.dplx
+// todo / completes / done / guards と複合タスク演算（& / | / ()）のサンプル
+// ============================================================================
+
+// ----------------------------------------------------------------------------
+// 1. リソース確保・解放とメソッド / 複数引数での部分消費
+// ----------------------------------------------------------------------------
+class SafeImageBitmap
+  private
+    width: number
+    height: number
+
+  constructor(w: number, h: number)
+    this.width = w
+    this.height = h
+
+  close()
+    // ※サンプルのため仮のロジックを記載
+    this.width = 0
+
+function createSafeImageBitmap(src: string): SafeImageBitmap todo CloseBitmapTask
+  return new SafeImageBitmap(640, 480)
+
+function isBitmapClosed(bitmap: SafeImageBitmap): boolean guards bitmap: CloseBitmapTask
+  // ※サンプルのため仮のロジックを記載
+  return true
+
+function closeBitmap(bitmap: SafeImageBitmap) completes bitmap: CloseBitmapTask
+  bitmap.close()
+
+// 複数引数のうち src のみのタスクを消費し、dst には影響を与えない
+function copyAndClose(src: SafeImageBitmap, dst: SafeImageBitmap) completes src: CloseBitmapTask
+  src.close()
+
+function demoBitmapTasks()
+  const bmp1 = createSafeImageBitmap('a.png')
+  const bmp2 = createSafeImageBitmap('b.png')
+
+  // bmp1 は copyAndClose で消費され、bmp2 は close() で消費される
+  copyAndClose(bmp1, bmp2)
+  closeBitmap(bmp2)
+
+function demoGuardEarlyReturn()
+  const bmp = createSafeImageBitmap('guard.png')
+  // guards 修飾された関数でチェックし return することで未消費エラーを回避
+  if isBitmapClosed(bmp)
+    return
+  closeBitmap(bmp)
+
+// ----------------------------------------------------------------------------
+// 2. タスクの連鎖（done による先行完了の要求）
+// ----------------------------------------------------------------------------
+type GPUTexture = { id: string, initialized: boolean }
+
+function allocateTextureSlot(): GPUTexture todo CreateTextureTask
+  return {}
+    id: 'tex-01'
+    initialized: false
+
+// ミュータブル状態遷移（拡張インデント形式で completes と todo を分離して記述）
+function initializeTexture()
+  arguments
+    tex: GPUTexture
+  completes
+    tex: CreateTextureTask
+  todo
+    tex: ReleaseTextureTask
+  body
+    tex.initialized = true
+
+// 呼び出し時点で CreateTextureTask が完了済みであることを静的に要求
+function drawWithTexture(tex: GPUTexture done CreateTextureTask)
+  console.log('Drawing with ' + tex.id)
+
+function releaseTexture(tex: GPUTexture) completes tex: ReleaseTextureTask
+  console.log('Released ' + tex.id)
+
+function demoTexturePipeline()
+  const tex = allocateTextureSlot() // todo: CreateTextureTask
+  initializeTexture(tex)            // CreateTextureTask 完了 → tex に ReleaseTextureTask を付与
+  drawWithTexture(tex)              // done CreateTextureTask を満たす
+  releaseTexture(tex)               // ReleaseTextureTask 完了
+
+// ----------------------------------------------------------------------------
+// 3. 複合タスク演算（& / | / ()）
+// ----------------------------------------------------------------------------
+type Transaction = { txId: string }
+
+// コミットして監査ログを書くか、ロールバックするかのどちらかが必須
+function beginTransaction(): Transaction todo (CommitTask & WriteAuditLogTask) | RollbackTask
+  return {}
+    txId: 'tx-100'
+
+function commit(tx: Transaction) completes tx: CommitTask
+  console.log('Committed ' + tx.txId)
+
+function writeAuditLog(tx: Transaction) completes tx: WriteAuditLogTask
+  console.log('Audit log written for ' + tx.txId)
+
+function rollback(tx: Transaction) completes tx: RollbackTask
+  console.log('Rolled back ' + tx.txId)
+
+function demoCompoundAnd()
+  const tx = beginTransaction()
+  commit(tx)          // 残り: WriteAuditLogTask
+  writeAuditLog(tx)   // 残り: なし（完了）
+
+function demoCompoundOr()
+  const tx = beginTransaction()
+  rollback(tx)        // OR の右辺が満たされたため即座に完了
+
+// ----------------------------------------------------------------------------
+// 4. ヘルパー関数からのタスク委譲（戻り値への todo 明記が必須）
+// ----------------------------------------------------------------------------
+// 未完了タスクを呼び出し元へ返す場合、この関数自身のシグネチャにも todo を明記する
+function createLabeledBitmap(src: string): SafeImageBitmap todo CloseBitmapTask
+  return createSafeImageBitmap(src)
+
+function demoDelegatedTodo()
+  const bmp = createLabeledBitmap('delegated.png')
+  closeBitmap(bmp)
+
+// ----------------------------------------------------------------------------
+// 5. クラス関数での todo とメソッド状態遷移
+// ----------------------------------------------------------------------------
+class ManagedBuffer
+  private
+    size: number
+
+  constructor(size: number) todo this: AllocBufferTask
+    this.size = size
+
+  init() completes this: AllocBufferTask todo this: FreeBufferTask
+    console.log('Buffer initialized: ' + this.size.toString())
+
+  dispose() completes this: FreeBufferTask
+    console.log('Buffer disposed')
+
+function demoClassLifecycle()
+  const buf = new ManagedBuffer(1024) // todo: AllocBufferTask
+  buf.init()                          // AllocBufferTask 完了 → FreeBufferTask 付与
+  buf.dispose()                       // FreeBufferTask 完了

@@ -1,0 +1,10 @@
+{
+  "name": "duplexlang-minimal-example",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "check": "node ../../packages/cli/dist/cli.js check src",
+    "build": "node ../../packages/cli/dist/cli.js build src --js-only --outDir dist",
+    "start": "node dist/main.js"
+  }
+}

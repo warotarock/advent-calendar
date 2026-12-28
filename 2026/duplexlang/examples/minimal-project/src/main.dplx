@@ -1,0 +1,12 @@
+function openMessage(text: string): { text: string } todo CloseMessageTask
+  return {}
+    text: text
+
+function printAndClose(msg: { text: string }) completes msg: CloseMessageTask
+  console.log('Message: ' + msg.text)
+
+function main()
+  const msg = openMessage('Hello, DuplexLang!')
+  printAndClose(msg)
+
+main()

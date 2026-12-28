@@ -1,0 +1,99 @@
+// ============================================================================
+// 04_static_analysis_errors.dplx
+// コンパイラの静的解析で検出されるべき異常系（エラーケース）コレクション
+// ※ 各関数は意図的にコンパイルエラーとなる不正なパターンを示しています
+// ============================================================================
+
+type Handle = { id: number }
+
+function acquireHandle(id: number): Handle todo ReleaseHandle
+  return {}
+    id: id
+
+function releaseHandle(h: Handle) completes h: ReleaseHandle
+  console.log('Released ' + h.id.toString())
+
+function useHandle(h: Handle)
+  console.log('Using ' + h.id.toString())
+
+// ----------------------------------------------------------------------------
+// エラー1: Origin（生成元ID）の取り違え / 片方だけの解放
+// ----------------------------------------------------------------------------
+function errorOriginLeak()
+  const h1 = acquireHandle(1)
+  const h2 = acquireHandle(2)
+  releaseHandle(h1)
+  // [ERROR] h2 の ReleaseHandle タスクが未消費のままスコープを抜ける
+
+// ----------------------------------------------------------------------------
+// エラー2: 配列へのタスク積み上げと部分的な消費漏れ
+// ----------------------------------------------------------------------------
+function errorArrayPartialLeak()
+  const handles = []
+  handles.push(acquireHandle(10)) // Origin #1
+  handles.push(acquireHandle(20)) // Origin #2
+
+  // 1件だけ取り出して消費しても、残りの Origin が未消費のためエラー
+  const first = handles.pop()
+  if first !== undefined
+    releaseHandle(first)
+  // [ERROR] 配列内の全 Origin が消費されていない
+
+// ----------------------------------------------------------------------------
+// エラー3: 分岐（if / else）の合流点での未消費
+// ----------------------------------------------------------------------------
+function errorBranchLeak(flag: boolean)
+  const h = acquireHandle(3)
+  if flag
+    releaseHandle(h)
+  else
+    console.log('forgot to release in else branch')
+  // [ERROR] else 経路で ReleaseHandle が未消費の可能性がある
+
+// ----------------------------------------------------------------------------
+// エラー4: 上書き再代入によるリーク
+// ----------------------------------------------------------------------------
+function errorOverwriteLeak()
+  let h = acquireHandle(4)
+  // [ERROR] 既存の h (Origin #1) を消費せずに新しいタスクで上書きしている
+  h = acquireHandle(5)
+  releaseHandle(h)
+
+// ----------------------------------------------------------------------------
+// エラー5: Use-after-complete（消費後の参照）と Double-complete（二重消費）
+// ----------------------------------------------------------------------------
+function errorUseAfterCompleteAndDoubleComplete()
+  const h = acquireHandle(6)
+  releaseHandle(h)
+  // [ERROR] Use-after-complete: 解放済みリソースの参照
+  useHandle(h)
+  // [ERROR] Double-complete: 既に消費済みのタスクを再消費
+  releaseHandle(h)
+
+// ----------------------------------------------------------------------------
+// エラー6: 早期リターン時の未消費
+// ----------------------------------------------------------------------------
+function errorEarlyReturnLeak(abort: boolean)
+  const h = acquireHandle(7)
+  if abort
+    // [ERROR] return 時点で ReleaseHandle が未消費
+    return
+  releaseHandle(h)
+
+// ----------------------------------------------------------------------------
+// エラー7: loops 反復ステップ内でのループ外変数へのタスク上書き
+// ----------------------------------------------------------------------------
+let sharedHandle = acquireHandle(8)
+let tickMode = 'run'
+
+function errorLoopOverwrite()
+  scope BadLoopScope
+    steps
+      loops Tick > ends
+  body
+    if tickMode === 'run' steps Tick
+      // [ERROR] 反復ステップ内でループ外変数へタスクを上書き代入すると次フレームでリークする
+      sharedHandle = acquireHandle(9)
+    else
+      ends BadLoopScope
+        releaseHandle(sharedHandle)

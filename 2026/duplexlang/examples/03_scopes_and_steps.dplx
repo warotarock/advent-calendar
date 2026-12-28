@@ -1,0 +1,109 @@
+// ============================================================================
+// 03_scopes_and_steps.dplx
+// ライフサイクルスコープ（scope / ends）、純粋関数（scope none）、定期実行（steps / loops）
+// ============================================================================
+
+// ファイル先頭でのデフォルト指定（このファイル内の関数は原則スコープ外）
+scope none
+
+// ----------------------------------------------------------------------------
+// 1. 純粋関数・共有関数（借用と Origin の引き継ぎ）
+// ----------------------------------------------------------------------------
+export type Vec2 = { x: number, y: number }
+
+export function addVec2(a: Vec2, b: Vec2): Vec2
+  return {}
+    x: a.x + b.x
+    y: a.y + b.y
+
+// ----------------------------------------------------------------------------
+// 2. UIイベント駆動と ends の3通りの記述パターン
+// ----------------------------------------------------------------------------
+type WindowHandle = { title: string }
+
+function openBitmapResource(): { id: string } todo CloseResTask
+  return {}
+    id: 'res-1'
+
+function closeBitmapResource(res: { id: string }) completes res: CloseResTask
+  console.log('Closed ' + res.id)
+
+function isResourceClosed(res: { id: string }): boolean guards res: CloseResTask
+  return true
+
+// パターンA: 定義側で専用終了関数に ends を付与
+function terminateWindowSession() ends WindowSessionScope
+  console.log('Window session terminated')
+
+// パターンB: 汎用関数（呼び出し側で ends を指定して使う）
+function closeGenericWindow(handle: WindowHandle)
+  console.log('Closed window: ' + handle.title)
+
+export function startWindowApp(
+  onReleaseClick: (cb: () => void) => void
+  onExitClick: (cb: () => void) => void
+) scope WindowSessionScope
+  const res = openBitmapResource()
+  const handle = {}
+    title: 'Main Window'
+
+  onReleaseClick()
+    () => {}
+      closeBitmapResource(res)
+
+  onExitClick()
+    () => {}
+      if !isResourceClosed(res)
+        return
+
+      // パターンC: 複数文からなる終了処理を ends ブロックで記述
+      ends WindowSessionScope
+        closeGenericWindow(handle) ends WindowSessionScope
+        terminateWindowSession()
+
+// ----------------------------------------------------------------------------
+// 3. 定期実行とステップ遷移宣言（steps / loops）
+// ----------------------------------------------------------------------------
+type RenderMode = 'loading' | 'ready' | 'closed'
+type FrameTexture = { name: string }
+
+function createEmptyFrameTexture(): FrameTexture todo CreateFrameTex
+  return {}
+    name: 'frame-tex'
+
+function uploadFrameTexture(tex: FrameTexture): FrameTexture completes tex: CreateFrameTex todo tex: ReleaseFrameTex
+  return tex
+
+function renderFrameTexture(tex: FrameTexture done CreateFrameTex)
+  console.log('Rendering ' + tex.name)
+
+function destroyFrameTexture(tex: FrameTexture) completes tex: ReleaseFrameTex
+  console.log('Destroyed ' + tex.name)
+
+let mode: RenderMode = 'loading'
+let shouldStop = false
+let frameTex = createEmptyFrameTexture()
+
+export function runRenderLoop()
+  scope RenderLoopScope
+    steps
+      Loading > loops Render > ends
+  body
+    processFrame()
+    if mode !== 'closed'
+      requestAnimationFrame(runRenderLoop)
+
+// runRenderLoop 配下から呼ばれるため自動的に RenderLoopScope として解析される
+function processFrame()
+  if mode === 'loading' steps Loading
+    uploadFrameTexture(frameTex) // この行をコメントアウトするとready側がエラーになる
+    mode = 'ready'
+  else if mode === 'ready' steps Render
+    renderFrameTexture(frameTex)
+    if shouldStop
+      destroyFrameTexture(frameTex)
+      ends RenderLoopScope
+        mode = 'closed'
+
+export function onButtonClick()
+  shouldStop = true

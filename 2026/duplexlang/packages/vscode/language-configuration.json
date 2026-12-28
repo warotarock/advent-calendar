@@ -1,0 +1,31 @@
+{
+  "comments": {
+    "lineComment": "//",
+    "blockComment": ["/*", "*/"]
+  },
+  "brackets": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"]
+  ],
+  "autoClosingPairs": [
+    { "open": "{", "close": "}" },
+    { "open": "[", "close": "]" },
+    { "open": "(", "close": ")" },
+    { "open": "'", "close": "'", "notIn": ["string", "comment"] },
+    { "open": "\"", "close": "\"", "notIn": ["string", "comment"] },
+    { "open": "`", "close": "`", "notIn": ["string", "comment"] }
+  ],
+  "surroundingPairs": [
+    ["{", "}"],
+    ["[", "]"],
+    ["(", ")"],
+    ["'", "'"],
+    ["\"", "\""],
+    ["`", "`"]
+  ],
+  "indentationRules": {
+    "increaseIndentPattern": "^\\s*(if\\b|else\\b|for\\b|function\\b|async\\s+function\\b|class\\b|interface\\b|constructor\\b|arguments\\b|returns\\b|scope\\b|steps\\b|completes\\b|body\\b|ends\\b|public\\b|private\\b|protected\\b|extends\\b|implements\\b).*$|^.*(\\(\\)|\\[\\]|\\{\\}|=>\\s*\\{\\})\\s*$",
+    "decreaseIndentPattern": "^\\s*(else\\b).*$"
+  }
+}

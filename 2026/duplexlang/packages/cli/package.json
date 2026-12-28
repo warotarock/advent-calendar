@@ -1,0 +1,16 @@
+{
+  "name": "@duplexlang/cli",
+  "version": "0.1.0",
+  "bin": {
+    "dplxc": "dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc"
+  },
+  "dependencies": {
+    "@duplexlang/core": "0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}
