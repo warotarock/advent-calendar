@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="Description" content="White Bells - All-Graphics Advent Calendar 2026 31th day" />
+  <title>White Bells - WebGL Advent Calendar 2015 11th day</title>
+  <style>
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      background-color: #000;
+      overflow: hidden;
+    }
+
+    canvas#MainCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .loading-message {
+      position: absolute;
+      text-align: center;
+      top: 20%;
+      left: 0;
+      right: 0;
+      padding: 0 16px;
+      box-sizing: border-box;
+      pointer-events: none;
+      font-size: clamp(12px, 4.1vw, 24px);
+      line-height: 1.5;
+      color: #888;
+    }
+
+    .loading-message p {
+      font-size: 80%;
+      animation: tap-prompt-pulse 1s ease-in-out infinite alternate;
+    }
+
+    @keyframes tap-prompt-pulse {
+      0% {
+        color: #444;
+      }
+      100% {
+        color: #bbb;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="loading-message" id="loading-message">
+    Loading...
+  </div>
+  <canvas id="MainCanvas"></canvas>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
